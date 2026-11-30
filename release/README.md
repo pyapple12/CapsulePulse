@@ -58,6 +58,11 @@ Windows 10 / 11（64 位）。玻璃观感依赖系统合成器：**平时窗口
 
 ## 更新日志
 
+### v0.2.1（表盘分圈修复）
+
+- 修复跨零点班表盘的圈号归属：次日 00:00 之后开始的工作 / 休息段，现在画在**内内圈（24–36）**，不再落回外圈（00–12）
+- 表盘分圈算法抽为纯函数模块，圈号基准统一取**数据日零点**；补 6 条回归用例（跨零点 / 跨 12:00 / 底轨回归 / 超 36h / 等价性 / 组件接线）
+
 ### v0.2.0（首个公开版本）
 
 - 打卡 / 下班双向确认；工作 / 休息 / 重置三段计时；下班结算在岗 / 工作 / 休息三值
@@ -76,7 +81,7 @@ Windows 10 / 11（64 位）。玻璃观感依赖系统合成器：**平时窗口
 
 ---
 
-CapsulePulse V0.2.0 · 仅用于学习与交流
+CapsulePulse V0.2.1 · 仅用于学习与交流
 
 ---
 
@@ -140,6 +145,11 @@ Windows 10 / 11 (64-bit). The glass look depends on the system compositor: the w
 
 ## Changelog
 
+### v0.2.1 (dial ring fix)
+
+- Fixed ring assignment on the dial for shifts that cross midnight: work / rest segments that start after 00:00 now draw on the **innermost ring (24–36)** instead of falling back to the outer ring (00–12)
+- Extracted the ring maths into a pure-function module keyed on the **data day's midnight**; added 6 regression cases (cross-midnight / cross-noon / track regression / beyond 36 h / equivalence / component wiring)
+
 ### v0.2.0 (first public release)
 
 - Two-way confirmation for clock-in / clock-out; work / rest / reset three-state timing; clock-out settles on-duty / work / rest totals
@@ -158,4 +168,4 @@ Windows 10 / 11 (64-bit). The glass look depends on the system compositor: the w
 
 ---
 
-CapsulePulse V0.2.0 · For learning and exchange only
+CapsulePulse V0.2.1 · For learning and exchange only

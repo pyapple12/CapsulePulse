@@ -3,7 +3,7 @@
 **简体中文** | [English](#english)
 
 [![CI](https://github.com/pyapple12/CapsulePulse/actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/Version-0.2.0-blue.svg)](../../releases)
+[![Version](https://img.shields.io/badge/Version-0.2.1-blue.svg)](../../releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows_10%2F11-0078D6.svg)](#下载)
 [![Rust](https://img.shields.io/badge/Rust-1.96-orange.svg)](https://www.rust-lang.org)
 [![Vue](https://img.shields.io/badge/Vue-3-42b883.svg)](https://vuejs.org)
@@ -37,9 +37,7 @@
 
 ### 📥 下载
 
-> 📦 [`CapsulePulse_v0.2.0_win_x64.zip`](https://github.com/pyapple12/CapsulePulse/releases/download/v0.2.0/CapsulePulse_v0.2.0_win_x64.zip) —— 绿色版，解压即用（无需安装）。
->
-> 解压到任意目录 → 双击 `capsule-pulse.exe`；首次运行自动在 exe 同级创建 `configs\` 与 `data\`，备份 / 迁移 = 拷走这两个文件夹。详见 [Release 说明](https://github.com/pyapple12/CapsulePulse/releases/tag/v0.2.0) 与随包 `README.md`。
+从 [Releases](../../releases) 下载 `CapsulePulse_v0.2.1_win_x64.zip`，解压到任意目录，双击 `capsule-pulse.exe` 即用——绿色版、无需安装；首次运行自动在 exe 同级创建 `configs\` 与 `data\`，备份 / 迁移 = 拷走这两个文件夹。详见随包 `README.md`。
 
 ### 🧱 技术栈
 
@@ -157,9 +155,7 @@ A glassmorphic work-time board — clock in to open a day, in-session time count
 
 ### 📥 Download
 
-> 📦 [`CapsulePulse_v0.2.0_win_x64.zip`](https://github.com/pyapple12/CapsulePulse/releases/download/v0.2.0/CapsulePulse_v0.2.0_win_x64.zip) — portable build, unzip and run (no installer).
->
-> Unzip anywhere → double-click `capsule-pulse.exe`; the first launch creates `configs\` and `data\` next to the exe (backup / migration = copy those two folders). See the [release notes](https://github.com/pyapple12/CapsulePulse/releases/tag/v0.2.0) and the bundled `README.md` for details.
+Grab `CapsulePulse_v0.2.1_win_x64.zip` from [Releases](../../releases), unzip anywhere, and run `capsule-pulse.exe` — portable, no installer. The first launch creates `configs\` and `data\` next to the exe (backup / migration = copy those two folders). See the bundled `README.md` for details.
 
 ### 🧱 Built With
 

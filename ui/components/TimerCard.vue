@@ -14,6 +14,8 @@ import {
 import { pad } from "../format";
 // 段序列共享构建（FIX006.4：表盘 / 电池 / 图谱单一实现）
 import { daySegments } from "../src/day-segments";
+// 分圈纯函数（PATCH015：圈号以数据日零点为基准，见模块注释）
+import { dayStartMs, splitByRing } from "../src/dial-rings";
 
 // 轮询周期 100ms：十分秒位（HH:MM:SS.d）每 0.1s 跳动需要 ≤100ms 拉取
 const TICK_MS = 100;
@@ -151,41 +153,6 @@ const isDaytime = computed(() => {
 const DIAL_C = 90;
 /** 三圈半径（PL026.4）：外圈 AM / 内圈 PM / 内内圈 次日 AM（线宽 7、圈间 2px：72−7−2=63、63−7−2=54） */
 const DIAL_RINGS = [72, 63, 54];
-const RING_MS = 12 * 3_600_000;
-
-/** 本地当天零点（毫秒）——分圈基准（跨零点后仍以"当天"为圈 0/1 的基准） */
-function dayStartMs(ts: number): number {
-  const d = new Date(ts);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
-/** 时间戳 → (圈号, 圈内角度)：**以 day0（当天零点毫秒）为基准**——圈 0 = 00–12、圈 1 = 12–24、
- * 圈 2 = 24–36（次日 AM）。基准必须由调用方传入（不能用"ts 自己那天的零点"：跨零点后
- * 那会跳回圈 0，令切分原地打转）。 */
-function ringPos(day0: number, ts: number): { ring: number; angle: number } {
-  const hours = (ts - day0) / 3_600_000; // 距基准零点的小时数（跨零点 > 24）
-  const ring = Math.min(DIAL_RINGS.length - 1, Math.max(0, Math.floor(hours / 12)));
-  return { ring, angle: ((hours - ring * 12) / 12) * 360 };
-}
-
-/** 把 [t0, t1) 按 12h 圈边界切成若干 (圈, 起角, 止角) 片段（跨 12:00 / 跨零点逐圈画） */
-function splitByRing(t0: number, t1: number): { ring: number; a0: number; a1: number }[] {
-  const day0 = dayStartMs(t0);
-  const out: { ring: number; a0: number; a1: number }[] = [];
-  let cur = t0;
-  while (cur < t1) {
-    const { ring, angle } = ringPos(day0, cur);
-    const ringStart = day0 + ring * RING_MS;
-    const end = Math.min(t1, ringStart + RING_MS);
-    if (end <= cur) {
-      break; // 兜底：不前进即停（超出第三圈 36h 的区间不再画，绝不原地打转）
-    }
-    out.push({ ring, a0: angle, a1: ((end - ringStart) / RING_MS) * 360 });
-    cur = end;
-  }
-  return out;
-}
 
 /** 极坐标 → 画布坐标（**角度以 12 点为 0°、顺时针**：故 −90° 对齐 y 轴负向）。 */
 function polar(r: number, deg: number): [number, number] {
@@ -255,6 +222,10 @@ const dialArcsSvg = computed(() => {
   if (segs.length === 0) {
     return "";
   }
+  // PATCH015（issue #1）：分圈基准 = **数据日零点**（打卡日的本地 00:00）——跨零点后才开始的
+  // 段属于第三圈（24–36h）。旧实现按"每段自己那天的零点"取，会把次日 00:xx 的段判回外圈；
+  // 基准在此算一次、块弧与底轨共用（`splitByRing` 的入参即此值）。
+  const day0 = dayStartMs((d.duty_started_at ?? 0) * 1000);
   // 底轨口径（PL026.6；PATCH003.2/.3）：在岗 = **当前班**打卡 → +N（蓝条只在岗时画）；
   // 已下班/过去日 = 不画蓝条，块弧也不按预测裁剪（终点 = 当天末块末尾）。
   // 判据两来源（PATCH003.3 定案 a）：`day.duty_ended_at == null` 负责**即时**（打卡/下班动作后
@@ -275,7 +246,7 @@ const dialArcsSvg = computed(() => {
     if (end <= t0) {
       return;
     }
-    for (const frag of splitByRing(t0, end)) {
+    for (const frag of splitByRing(day0, t0, end)) {
       const path = arcPath(DIAL_RINGS[frag.ring] ?? DIAL_RINGS[0]!, frag.a0, frag.a1);
       if (path) {
         parts.push(`<path class="dial-arc ${kind}" d="${path}" />`);
@@ -285,7 +256,7 @@ const dialArcsSvg = computed(() => {
 
   // ① 底轨（在岗才画；垫在块弧之下）
   if (onDutyNow) {
-    for (const frag of splitByRing(shiftStart, trackEnd)) {
+    for (const frag of splitByRing(day0, shiftStart, trackEnd)) {
       const path = arcPath(DIAL_RINGS[frag.ring] ?? DIAL_RINGS[0]!, frag.a0, frag.a1);
       if (path) {
         parts.push(`<path class="dial-track" d="${path}" />`);

@@ -39,6 +39,7 @@
 
 ### PATCH 小修方案
 
+- **PATCH015 跨零点班表盘分圈基准修复**（2026-12-01 立项并当日收口，V0.2.1；来源 = issue #1——跨零点后才开始的工作 / 休息段被画到外圈：根因 `splitByRing` 取"每段自己那天的零点"当基准；修法 = 基准改**数据日零点**、抽纯函数 `ui/src/dial-rings.ts`（基准显式入参）+ 5 条纯函数 + 1 条组件接线用例；`npm test` 14 用例、`vue-tsc` 0、全门禁绿、live 实机签认）→ 附录 PATCH015
 - **PATCH014 审计观察项可修项清理**（2026-10-18 立项并当日收口，V0.1.9.9；来源 = 审计观察项全量整理后的丙类 11 条——`.1` `BOARD_LEFT` 12→14 对齐 CSS 现行几何（开板飞出原点偏 2px）/ `.2` 自动下班默认值提常量 `AUTO_OUT_DEFAULT_HOURS` / `.3` `StatsView` 周卡均线局部变量改名（异单位同名遮蔽）/ `.4` 测试基准常量 `DAY`→`BASE_TS`（名不副实）/ `.5` `pub(crate) mod aumid`（零外部消费者）/ `.6` `cfg(test)` 助手四处收 `pub(crate)` / `.7` DEV 基座补两条命令路由 / `.8` 表盘冒号色改走 `var(--work)` 令牌 / `.9` 删两处无主 `eslint-disable`（`v-html` 处改记用途说明）/ `.10` `SECS_PER_HOUR` 单一来源（改引 9 处生产算术）/ `.11` 抽 `day_key` 日零时刻键助手；静态探针 11 项改前全红 → 改后全绿，`cargo test` 223 与改前同数 ⇒ 零行为变化）→ 附录 PATCH014
 - **PATCH013 窗口 / 任务栏图标"发糊"根因修复**（2026-10-17 立项并当日收口，V0.1.9.3；ICO 首帧被当作唯一窗口图标 ⇒ 改按 exe 内嵌多帧资源取尺寸（`window_icon.rs`）；图标生成脚本迁入 `core/icons/`）→ 附录 PATCH013
 - **PATCH012 发版准备（通知署名 / 打包与发布链 / 文案与图谱整定）**（2026-10-17 立项并当日收口，V0.1.9.1；① **通知署名**：绿色单 exe 首启写 HKCU 的 `AppUserModelId` 三项（`DisplayName`/`IconBackgroundColor`/`IconUri`）+ 内嵌图标解出到 `data/`——手写 advapi32 FFI、零新依赖（`core/src/aumid.rs`）；② **打包配置**：补 `beforeBuildCommand`（免嵌旧 dist）+ `bundle.icon` 五件套 + 设计稿图标（含 `source.png` 与 7 帧多尺寸 ico）；③ **发布链**：新增 `release/README.md`（中英双语随包说明）+ AGENTS「发布注意事项」章节 + CI workflow（`windows-latest` 门禁）+ `.gitignore` 补 release 二进制与 `*.psd`；④ **文案整定**：打卡框标题居中与新文案（`(・∀・) EXCITED 上班啦！` / `打卡下班喽！`+`＼(＾▽＾)／ YAY, Party!!!`）、自动下班框去「并记账」、明细「至今」移入时间列并等宽右缘对齐、提醒文案首次带阈值·重发换句式·payload 改完整文案；⑤ **图谱节点 z 序**：在岗时"最新的非 D 节点"置顶；目测见 `.temp/pl027-visual-standards.md` 附录 H）→ 附录 PATCH012
@@ -1285,3 +1286,22 @@
 - `.11` **抽"日零时刻键"助手**（A009-15）：`core/src/commands/workday.rs` 三处同构（`:207-212` / `:314-319` / `:451-456`：时间戳 → 本地日零时刻 → `format("%Y-%m-%d")`）抽为 `fn day_key(dt: i64) -> String` 单一来源，三处调用点改调；文件内测试区同类写法（`:1129/1267/1315/1349`）按需复用。验证：`cargo test` 全绿（键值逐字不变）+ `clippy -D warnings`。
 
 **收口要求**：全门禁（`cargo fmt --check` / `clippy --all-targets -- -D warnings` / `cargo test` / `cargo doc --no-deps` / `prettier --check` / `vue-tsc --noEmit` / `npm test` / `npm run build`）+ live 目测（`.1` / `.8` 两处观感项）→ 版本推进（第四段 R 递增）+ 本附录状态改 ✅ + `x.progress.md` 本组整组入已完成区。
+
+## 附录 PATCH015：跨零点班表盘分圈基准修复（issue #1）（2026-12-01 立项）
+
+> 状态：✅ 已收口（2026-12-01，本批 = **V0.2.1**；任务清单与逐条证据见 `x.progress.md`「PATCH015」组；live 实机签认已通过，issue #1 在 v0.2.1 发布后勾选验收项并关闭）。**来源**：GitHub issue [`pyapple12/CapsulePulse#1`](https://github.com/pyapple12/CapsulePulse/issues/1)——跨零点班中"00:00 之后才开始"的工作 / 休息块被画到外圈（00–12），而非第三圈（24–36）。**根因**：`ui/components/TimerCard.vue:174` 的 `splitByRing` 用 `dayStartMs(t0)`（这一段自己那天的零点）当分圈基准，与同文件 `:163-165` 注释写明的不变量（基准必须由调用方传入）冲突。**红线**：只改展示层分圈基准与函数归属，不动数据模型 / 归约 / IPC / 视觉参数（半径 72/63/54、线宽 7、颜色令牌）。
+
+**定案口径**
+
+- 分圈基准 = **数据日零点**（`day.duty_started_at` 的本地日零点）：0–12h 外圈、12–24h 内圈、24–36h 内内圈；超过 36h 不画（既有兜底保留）。
+- **影响面（立项时核实）**：只有**块弧**（work / rest）可达——`duty_windows_for_day`（`core/src/workday.rs:380`）只收 `clock_in ∈ [day_start, day_end)` 的窗口（`:422-425`），同一数据日内的每一班都起于当天 ⇒ **底轨（`shift_start`）与班间灰弧都不可能起于零点之后**，现状本就正确。`.2` 仍统一传同一基准（口径单一），对底轨只作回归确认、不预期修复任何表现；issue #1 正文里"底轨同样受影响"一句随之订正。
+- `.1` **抽纯函数模块 `ui/src/dial-rings.ts`**：把 `TimerCard.vue:157-188` 的 `dayStartMs` / `ringPos` / `splitByRing` 迁出，`splitByRing` 签名改为 `splitByRing(day0, t0, t1)`（内部删掉 `const day0 = dayStartMs(t0)`，`ringPos(day0, cur)` 与 `ringStart = day0 + ring * RING_MS` 都用传入基准），`RING_MS` 一并搬入，导出 `RingFrag { ring: number; a0: number; a1: number }`；`DIAL_RINGS`（半径）与 `polar` / `arcPath`（绘制）留在组件。验证：`vue-tsc --noEmit` 0 + `prettier --check`。
+- `.2` **组件接线**：`dialArcsSvg`（`:243`）在 `segs` 之后取一次 `const day0 = dayStartMs((d.duty_started_at ?? 0) * 1000)`；块弧（`:278`）与底轨（`:288`）两处 `splitByRing` 都传同一个 `day0`。验证：live——数据日为昨天时次日 00:xx 的块落内内圈、23:50→00:10 单段仍跨圈（1→2）、底轨与灰弧与改前一致。
+- `.3` **单测 `ui/tests/dial-rings.spec.ts`**（新增，纯函数直测、无需挂载组件）：① 跨零点块归属——`[23:50–00:10 work, 00:10–00:40 rest]`、基准 = 23:10 当天零点 ⇒ 内圈有 work、内内圈有 work + rest、**外圈无新增**；② 跨 12:00 的单段 ⇒ 外圈 → 内圈；③ 跨零点同一班底轨回归——`splitByRing(day0, 23:10, 次日 02:00)` ⇒ 内圈 + 内内圈，且与旧实现（以 t0 当天零点）逐片段相同；④ 超过 36h 的区间不产出片段（既有兜底不回归）；⑤ 不跨零点时与旧实现逐片段一致。验证：`npm test` 全绿。
+- `.4` **live 目测**：跨零点夜班（在岗跨 00:00，含 00:00 之后开始的休息块）/ 已下班日 / 多班日三态，对照 issue #1 的两张截图（整窗 3:04 AM + 表盘特写）；由用户实机签认。
+- `.5` **门禁**：`prettier --check`（改动文件）/ `vue-tsc --noEmit` 0 / `npm test` / `npm run build`；Rust 侧零改动，提交前仍跑全量门禁（`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo test` / `cargo doc --no-deps`）。
+- `.6` **收口**：版本推进（第四段 R+1，提交标题 `<type>: V0.2.0.R，跨零点班表盘分圈基准修复`）；本附录状态改 ✅；`z.plan.md` §一「PATCH 小修方案」补一行（标题 + 收口版本 + → 附录 PATCH015）；`x.progress.md` 本组整组入已完成区；issue #1 正文订正（删除"底轨同样受影响"）+ 追加 `## 完成记录（日期）`（修复要点 / 门禁结果 / 随哪个版本发布）并关闭。
+
+**备注（时区）**：圈界 = 本地零点 + 固定 12h 切分；含 DST 的时区在切换日会有 1h 偏差——国内无 DST，本批不处理（`problems#1` 三端适配时再评估）。
+
+**收口要求**：全门禁全绿 + live 目测签认 + issue 更新与关闭 + 版本推进 + 本附录改 ✅ + `x.progress.md` 组整组移区。
