@@ -1,5 +1,5 @@
 /* 计时区控件：统一按钮 / 打卡 pill / 三段式控制 / 文案条 */
-/* PL017.1 自 design/assets/css/controls.css 1:1 落位（pill/seg/banner 为计时页必需，较任务原计划随计时页提前）；单一来源 = design 侧，零差异 */
+/* 底稿源自 design/assets/css/controls.css（pill/seg/banner 为计时页必需，较任务原计划随计时页提前）；已按 PATCH009/010/012/014 多次整定（设计稿此后冻结，不再同步） */
 /* ============================================================
    统一按钮（UI 打磨）——基座取 uiverse shadow__btn（theme 实底 + 白粗字 + 4px 字距 +
    同色辉光：静息 0 0 25px，悬停四段扩散），悬停放大 / 按压回弹取 uiverse milegelu .button；

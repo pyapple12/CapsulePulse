@@ -34,13 +34,23 @@ const total = ref<WorkdayTotal>({
 /** 拉取失败标记（PATCH010.5 用户定案）：统计板**不出现任何报错**（失败只进 console）；
  * 本标记仅用于**抑制"本日无打卡记录"空态**——拉失败时不能谎报"无记录"。 */
 const loadFailed = ref(false);
+/** FIX011.16：`day` / `week` 实际对应的取数 offset——刷新失败且与当前 `offset` 不一致时，
+ * 说明手里是**上一页**的数据，必须清空（否则旧日数据会挂在新日期标签下）。 */
+let dayOffsetLoaded: number | null = null;
+let weekOffsetLoaded: number | null = null;
 
 async function refresh(): Promise<void> {
+  const wantDay = offset.value;
   try {
-    day.value = await invoke<DaySummary>("day_detail", { offset: offset.value });
+    day.value = await invoke<DaySummary>("day_detail", { offset: wantDay });
+    dayOffsetLoaded = wantDay;
     loadFailed.value = false;
   } catch (err) {
     loadFailed.value = true;
+    // FIX011.16：失败且数据不属于当前查看日 ⇒ 清空（保留"当日刷新失败仍显示旧值"的既有语义）
+    if (dayOffsetLoaded !== wantDay) {
+      day.value = null;
+    }
     console.error("day_detail 调用失败", err);
   }
   try {
@@ -49,10 +59,15 @@ async function refresh(): Promise<void> {
     loadFailed.value = true;
     console.error("workday_total 调用失败", err);
   }
+  const wantWeek = offset.value;
   try {
-    week.value = await invoke<WeekDay[]>("week_detail", { offset: offset.value });
+    week.value = await invoke<WeekDay[]>("week_detail", { offset: wantWeek });
+    weekOffsetLoaded = wantWeek;
   } catch (err) {
     loadFailed.value = true;
+    if (weekOffsetLoaded !== wantWeek) {
+      week.value = [];
+    }
     console.error("week_detail 调用失败", err);
   }
 }
@@ -138,10 +153,15 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** 图谱空态（PL024.5，用户目测定案）：无打卡日 / 今日未上班——
- * 清段条与节点、停并清彗星、轴标置 na:na；避免残留上一日画面造成误读。 */
+ * 清段条、在岗蓝条层与节点、停并清彗星、轴标置 na:na；避免残留上一日画面造成误读。 */
 function renderGraphEmpty(): void {
   if (barsEl.value) {
     barsEl.value.innerHTML = "";
+  }
+  // FIX011.3：在岗层（PATCH006.3 拆出的独立 <g>）必须一起清——否则"在岗日 → 无记录日"
+  // 会留下上一日的蓝条（旧实现只清 bars/nodes，空图上仍有一条到岗段）。
+  if (dutyEl.value) {
+    dutyEl.value.innerHTML = "";
   }
   const nodesG = graphSvg.value?.querySelector<SVGGElement>("#graphNodes");
   if (nodesG) {
@@ -538,8 +558,21 @@ function fmtHM(min: number): string {
 function renderWeek(): void {
   const svg = wcSvg.value;
   const bars = wcBars.value;
-  if (!svg || !bars || week.value.length === 0) {
+  if (!svg || !bars) {
     return;
+  }
+  // FIX011.16：数据被清空（切日刷新失败）⇒ 旧柱与均线必须一并清掉——否则上一周的柱会挂在
+  // 新日期标签下（与图谱空态同理）。正常路径后端恒返回 7 行，不会进这里。
+  if (week.value.length === 0) {
+    bars.innerHTML = "";
+    weekSig = "";
+    if (wcAvgLine.value) {
+      wcAvgLine.value.style.display = "none";
+    }
+    return;
+  }
+  if (wcAvgLine.value) {
+    wcAvgLine.value.style.display = "";
   }
   const days = week.value.map((d) => ({
     work: d.work_secs / 60,
@@ -579,8 +612,10 @@ function renderWeek(): void {
       inner += `<path class="seg rest" d="${roundedTopRect(x, y, 20, restH, r)}"/>`;
     }
   });
-  // 内容签名：查看周 + 逐柱总高变化才重建（避免每秒整层重建）
-  const sig = `${offset.value}|${days.map((d) => Math.round(d.work + d.rest)).join(",")}`;
+  // 内容签名：查看周 + 逐柱总高 + **尺度**（总日均）变化才重建（避免每秒整层重建）。
+  // FIX011.15：柱高由 `scaleMax` 决定，而均线每次都会按新尺度写位置；签名缺尺度时
+  // "总日均变化（打卡/下班/30s 刷新）"会只动均线、不动柱 ⇒ 柱与均线尺度错配。
+  const sig = `${offset.value}|${days.map((d) => Math.round(d.work + d.rest)).join(",")}|${avgWorkMinValue.toFixed(3)}`;
   if (sig !== weekSig) {
     weekSig = sig;
     bars.innerHTML = inner;
@@ -740,7 +775,8 @@ const dutyDelta = computed(() => deltaView(day.value?.duty_secs ?? 0, avgDuty.va
 const workDelta = computed(() => deltaView(day.value?.work_secs ?? 0, avgWork.value));
 const restDelta = computed(() => deltaView(day.value?.rest_secs ?? 0, avgRest.value));
 
-/** 明细进行中段的时长增长由每秒 renderDetail 重算覆盖（design sig 语义同效） */
+/** 明细进行中段的时长增长由每秒 renderDetail 重算覆盖；但块数据来自 5s 在岗节拍（`refreshDayOnly`）
+ * ⇒ 进行中段的右端最多滞后 5s（明细只显示分钟，肉眼不可见）。 */
 
 /* ============================================================
    PL026.3 玻璃滚动浮钮（照抄 CT）：原生滑杆隐藏，缝里浮一枚 4×16 透明玻璃钮
@@ -835,11 +871,17 @@ function stopDutyTick(): void {
 }
 /** 轻量重取：只刷当日明细（不含周卡 / 总日均） */
 async function refreshDayOnly(): Promise<void> {
+  const wantDay = offset.value;
   try {
-    day.value = await invoke<DaySummary>("day_detail", { offset: offset.value });
+    day.value = await invoke<DaySummary>("day_detail", { offset: wantDay });
+    dayOffsetLoaded = wantDay;
     loadFailed.value = false;
   } catch (err) {
     loadFailed.value = true;
+    // FIX011.16：失败且数据不属于当前查看日 ⇒ 清空（避免旧日数据挂新标签）
+    if (dayOffsetLoaded !== wantDay) {
+      day.value = null;
+    }
     console.error("day_detail 调用失败", err);
   }
 }
@@ -1133,8 +1175,10 @@ onUnmounted(() => {
                 </svg>
               </div>
               <div class="wc-days">
+                <!-- FIX011.23（C4）：标签取后端 `weekday`（1=周一…7=周日），不再用数组下标——
+                     契约顺序变化时不致错位；`today` 仍按 MM-DD 比对（跨年误标属条件豁免 #32） -->
                 <span v-for="(d, i) in week" :key="i" :class="{ today: d.date === todayMmdd }">{{
-                  d.date === todayMmdd ? "今" : WEEKDAY_SINGLE[i]
+                  d.date === todayMmdd ? "今" : WEEKDAY_SINGLE[(d.weekday + 6) % 7]
                 }}</span>
               </div>
             </div>

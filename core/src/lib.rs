@@ -358,7 +358,8 @@ pub(crate) fn reanchor_tray_hover(window: &tauri::WebviewWindow) {
     anchor_tray_hover(window, anchor);
 }
 
-/// 推送一次概览（PATCH007.6 单一出口）：聚合 DTO → 按行数设窗高 → `emit_to` 推给悬浮窗。
+/// 推送一次概览（PATCH007.6 单一出口）：聚合 DTO → `emit_to` 推给悬浮窗
+/// （**窗尺寸不在此设**：前端量内容后经 `tray_hover_resize` 重设，见下方 `:384-385` 同口径）。
 /// **每次悬停首帧**与**悬停期每秒节拍**共用本函数（同一单一口径）。任一步失败落日志并返回
 /// `false`（装饰层不阻断主流程——容错白名单登记项；首帧失败则不显示空壳）。
 fn push_hover_summary(app: &AppHandle) -> bool {

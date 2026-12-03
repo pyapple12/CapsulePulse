@@ -14,6 +14,8 @@ import TrayHover from "../src/components/TrayHover.vue";
 /** 捕获 `listen("hover-update")` 的回调，供用例主动推送 */
 const bus = vi.hoisted(() => ({
   handler: null as ((event: { payload: unknown }) => void) | null,
+  /** FIX011.14：让接下来 N 次 `tray_hover_resize` 失败（验证"失败后同文本重试"） */
+  failResize: 0,
 }));
 
 const base = {
@@ -29,6 +31,13 @@ const base = {
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (cmd: string): Promise<unknown> => {
     if (cmd === "tray_hover") return structuredClone(base);
+    if (cmd === "tray_hover_resize") {
+      if (bus.failResize > 0) {
+        bus.failResize -= 1;
+        throw new Error("resize failed");
+      }
+      return null;
+    }
     return null;
   },
 }));
@@ -78,18 +87,22 @@ async function push(patch: Record<string, unknown>): Promise<void> {
 describe("悬浮卡几何测量的去重（FIX010.12）", () => {
   let wrapper: ReturnType<typeof mount> | undefined;
   let measureCalls: ReturnType<typeof vi.spyOn>;
+  /** 可控内容高度：让"尺寸键"真的变化（否则固定 chrome 下 sizeKey 恒同、根本不会 invoke） */
+  let rectHeight = 20;
 
   beforeEach(() => {
     stubChrome();
+    rectHeight = 20;
     measureCalls = vi
       .spyOn(Element.prototype, "getBoundingClientRect")
-      .mockReturnValue({ width: 60, height: 20 } as DOMRect);
+      .mockImplementation(() => ({ width: 60, height: rectHeight }) as DOMRect);
   });
 
   afterEach(() => {
     wrapper?.unmount();
     wrapper = undefined;
     bus.handler = null;
+    bus.failResize = 0;
     measureCalls.mockRestore();
     vi.unstubAllGlobals();
   });
@@ -114,5 +127,25 @@ describe("悬浮卡几何测量的去重（FIX010.12）", () => {
     const beforeSingle = measureCalls.mock.calls.length;
     await push({ single_line: true });
     expect(measureCalls.mock.calls.length, "行数变必须重测").toBeGreaterThan(beforeSingle);
+  });
+
+  it("resize 失败后同一文本下一拍必须重测重试（FIX011.14）", async () => {
+    wrapper = mount(TrayHover, { attachTo: document.body });
+    await flushAll();
+
+    // 制造一次"文本跨分钟变化 + 尺寸变化 + resize 失败"：旧实现会先把测量键记下 ⇒ 之后同文本永久早退
+    bus.failResize = 1;
+    rectHeight = 30;
+    const before = measureCalls.mock.calls.length;
+    await push({ remaining_secs: 7_320 });
+    expect(measureCalls.mock.calls.length, "文本变化应触发测量").toBeGreaterThan(before);
+    const afterFail = measureCalls.mock.calls.length;
+
+    // 同一文本再推一次：失败未记键 ⇒ 必须重测（随后 resize 成功）
+    await push({ remaining_secs: 7_320 });
+    expect(
+      measureCalls.mock.calls.length,
+      "resize 失败后同文本必须重测重试（不得早退）",
+    ).toBeGreaterThan(afterFail);
   });
 });

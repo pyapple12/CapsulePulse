@@ -23,7 +23,7 @@ pub enum EventKind {
     SegmentStart,
     /// 计时段结束（暂停按钮/下班收段）。
     SegmentEnd,
-    /// 加班（PL025.9）：把本班下班基准拉满到 `clock_in + 12h`；只作留痕，不参与归约。
+    /// 加班（PL025.9 / PATCH005.3）：每次 +4h、硬顶 12h；只作留痕，不参与归约。
     Overtime,
     /// 重置标记（PL027.5）：重置按钮 = 收段落库 + 大计时器归零 + 回休息态；只作留痕，
     /// 不参与归约——"大计时器累计"的基准 = 最后一条本事件或本次打卡，使累计可由流水推出。
@@ -156,11 +156,6 @@ impl WorkdayState {
     pub fn restore_on_duty(clock_in_at: i64) -> Self {
         WorkdayState::OnDuty { clock_in_at }
     }
-}
-
-/// 自动下班到点时刻：上班 + N 小时（"账目准时"基准的单一算法；PL025.8 打卡武装与加班拉满共用）。
-pub fn auto_out_at(clock_in_at: i64, hours: u32) -> i64 {
-    clock_in_at + i64::from(hours) * SECS_PER_HOUR
 }
 
 /// 一小时的秒数（PATCH014.10）：小时 ↔ 秒换算的**单一来源**（本模块与 `hover` /
@@ -337,27 +332,35 @@ pub fn decide_recovery(input: Option<&RecoveryInput>, now: i64) -> RecoveryDecis
 /// 先补一条 `segment_end`，再补一条 `clock_out`（同一时刻，顺序即此）。
 /// 用"前一秒"而非"同刻"是**幂等必需**：同刻事件按 id 排序，追加的纠正会排在触发它的打卡之后，
 /// 重扫时依旧看到嵌套 → 永远不收敛；前移一秒后重扫即见"先关后开"，零新增。
+///
+/// **同秒重复打卡是例外**（FIX011.5）：`at == open_start` 时"前移一秒"的纠正仍排在两条
+/// `clock_in` 之前 ⇒ 可证明不收敛（每次启动再补一条）；同秒第二条打卡本身没有独立语义
+/// （归约层同样只算一个窗口），故**视为重复事件、不补纠正**。
+///
 /// 纯函数：入参为按时间升序的全部流水，出参为按顺序追加的纠正事件（可能为空）。
 pub fn nested_clock_in_fixes(events: &[(i64, EventKind)]) -> Vec<(i64, EventKind)> {
     let mut fixes = Vec::new();
-    let mut duty_open = false;
+    let mut open_start: Option<i64> = None;
     let mut work_open = false;
     for &(at, kind) in events {
         match kind {
             EventKind::ClockIn => {
-                if duty_open {
-                    let close_at = at - 1;
-                    if work_open {
-                        fixes.push((close_at, EventKind::SegmentEnd));
-                        work_open = false;
+                if let Some(start) = open_start {
+                    // 同秒重复打卡（at == start）跳过：见函数文档（FIX011.5）
+                    if at > start {
+                        let close_at = at - 1;
+                        if work_open {
+                            fixes.push((close_at, EventKind::SegmentEnd));
+                            work_open = false;
+                        }
+                        fixes.push((close_at, EventKind::ClockOut));
                     }
-                    fixes.push((close_at, EventKind::ClockOut));
                 }
-                duty_open = true;
+                open_start = Some(at);
             }
             // FIX009.7：关闭类判据收敛到 `EventKind::is_duty_close()`（不再并列三变体）
             k if k.is_duty_close() => {
-                duty_open = false;
+                open_start = None;
                 work_open = false;
             }
             EventKind::SegmentStart => work_open = true,
@@ -888,18 +891,6 @@ mod tests {
 
     // —— 自动下班判定 ——
 
-    /// 到点时刻 = 上班 + N 小时（账目准时基准；打卡武装与加班拉满共用同一算术）。
-    #[test]
-    fn auto_out_at_is_clock_in_plus_hours() {
-        let in_at = 10_000;
-        assert_eq!(auto_out_at(in_at, 8), in_at + 8 * HOUR);
-        assert_eq!(
-            auto_out_at(in_at, OVERTIME_CAP_HOURS),
-            in_at + 12 * HOUR,
-            "加班拉满即按上限小时数取点"
-        );
-    }
-
     // —— W1：reduce_day 事件归约（PL025.6 窗口口径：在岗窗口由调用方给定） ——
 
     /// 空日：无窗口无事件 → 全零、无区块、无在岗起止。
@@ -1173,6 +1164,29 @@ mod tests {
         assert_eq!(plain.work_secs, with_extra.work_secs);
         assert_eq!(plain.rest_secs, with_extra.rest_secs);
         assert_eq!(plain.blocks, with_extra.blocks);
+    }
+
+    /// FIX011.5：**同秒**重复打卡视为重复事件、不补纠正——`at - 1` 的纠正会排到两条
+    /// `clock_in` 之前，重扫仍嵌套 ⇒ 永不收敛；跳过同秒对才保证归一化幂等。
+    #[test]
+    fn same_second_nested_clock_in_is_idempotent() {
+        let same = [
+            ev(BASE_TS, EventKind::ClockIn),
+            ev(BASE_TS, EventKind::ClockIn),
+        ];
+        assert!(
+            nested_clock_in_fixes(&same).is_empty(),
+            "同秒重复打卡不得补纠正（否则每次启动都会再补一条）"
+        );
+        // 异秒嵌套仍照旧补（既有收敛路径不受影响）
+        let distinct = [
+            ev(BASE_TS, EventKind::ClockIn),
+            ev(BASE_TS + HOUR, EventKind::ClockIn),
+        ];
+        assert_eq!(
+            nested_clock_in_fixes(&distinct),
+            vec![(BASE_TS + HOUR - 1, EventKind::ClockOut)]
+        );
     }
 
     /// PL027.9：脏数据归一化——嵌套打卡被纠正为"前班在新打卡刻结束"（段末在前、下班在后）。

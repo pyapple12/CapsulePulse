@@ -9,7 +9,7 @@ use chrono::{Datelike, Local, TimeZone};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use super::{lock, now_secs, poison, AppContext, CommandError};
+use super::{lock, now_secs, poison, AppContext, AutoOutNotice, CommandError};
 use crate::period;
 use crate::session::Clock;
 use crate::storage::{MigrationReport, RuntimeMode, RuntimeState};
@@ -652,28 +652,76 @@ pub struct RecoveryOutcome {
     pub resumed_secs: Option<i64>,
 }
 
-/// 启动对账（PL027.4；**崩溃 / 正常退出皆走**——判据只看停机时长 `now − last_beat_at`，
-/// 与进程是怎么没的无关）：读运行态缓存 → 三分支执行——
-/// `Nothing` 原样（无未闭合打卡 / 无缓存，交给常规启动路径）；
-/// `Continue` 恢复工作日态与会话（停机时长计入当前段）并刷心跳，**零流水写入**；
-/// `CloseAt` 以 `at` 补段末事件（工作态）与下班事件（`crash_clock_out`；越过自动下班点则
-/// `auto_clock_out`）+ 清缓存 + 内存回未上班，随后顺手滚一轮按天汇总。
+/// 清运行态缓存（启动对账专用）：失败只落档——缓存是可重建层，不得阻断启动。
+fn clear_runtime_cache<C: Clock>(ctx: &AppContext<C>, reason: &str) {
+    match poison("存储", ctx.storage.lock()) {
+        Ok(storage) => match storage.runtime_clear() {
+            Ok(()) => crate::warn_diag(&format!("启动恢复：清理残留运行态缓存（{reason}）")),
+            Err(err) => crate::warn_diag(&format!(
+                "启动恢复：残留缓存清理失败（{reason}，忽略）：{err}"
+            )),
+        },
+        Err(err) => crate::warn_diag(&format!("启动恢复：存储锁不可用（{reason}，忽略）：{err}")),
+    }
+}
+
+/// 启动对账（PL027.4；崩溃 / 正常退出皆走）——**先与流水对账，再信运行态缓存**（FIX011.2）：
+///
+/// 1. `open_duty_clock_in()` = **唯一事实源**：没有未闭合打卡 ⇒ 缓存一律作废并清掉，返回
+///    `Nothing`——堵住"下班事件已落库、缓存尚未清"的窗口在重启后被当成在岗（幽灵在岗）。
+/// 2. 有未闭合打卡但没有缓存 / 缓存与流水不一致（`on_duty` 非真、或打卡时刻不同）⇒ 不信任
+///    缓存：清掉后返回 `Nothing`（内存态在启动前已按流水置为在岗，用户按「工作」续计）；
+///    无缓存时保留旧行为（无时间戳可用，不臆造段起点）。
+/// 3. 打卡时刻一致 ⇒ 用缓存判停机时长：≤ 宽限无缝续（停机计入当前段），否则按最后心跳补下班
+///    （越过自动下班点则 `auto_clock_out`）；补下班分支**先落内存态**，缓存清理失败只落档。
+///
 /// **幂等**：二次执行读到新心跳即走 `Nothing`；失败由调用方决定降级（启动不因此中断）。
 pub(crate) fn recover_on_startup<C: Clock>(
     ctx: &AppContext<C>,
     now: i64,
 ) -> Result<RecoveryOutcome, CommandError> {
     let cached = poison("存储", ctx.storage.lock())?.runtime_get()?;
-    let last_beat_at = cached.as_ref().map(|row| row.last_beat_at);
-    let input = cached.map(|row| RecoveryInput {
+    let open = poison("存储", ctx.storage.lock())?.open_duty_clock_in()?;
+
+    // ① 流水已收口：缓存无论多新都作废（FIX011.2）
+    let Some(open_at) = open else {
+        if cached.is_some() {
+            clear_runtime_cache(ctx, "流水已收口");
+        }
+        return Ok(RecoveryOutcome {
+            closed_at: None,
+            auto: false,
+            resumed_secs: None,
+        });
+    };
+
+    // ② 无缓存 / 缓存与流水不一致：不信任缓存
+    let Some(row) = cached else {
+        return Ok(RecoveryOutcome {
+            closed_at: None,
+            auto: false,
+            resumed_secs: None,
+        });
+    };
+    if !row.on_duty || row.duty_clock_in_at != Some(open_at) {
+        clear_runtime_cache(ctx, "缓存与流水不一致");
+        return Ok(RecoveryOutcome {
+            closed_at: None,
+            auto: false,
+            resumed_secs: None,
+        });
+    }
+
+    let last_beat_at = row.last_beat_at;
+    let input = RecoveryInput {
         last_beat_at: row.last_beat_at,
         duty_clock_in_at: row.duty_clock_in_at.unwrap_or(row.last_beat_at),
         working: row.mode == RuntimeMode::Work,
         segment_start_at: row.segment_start_at,
         accumulated_secs: row.accumulated_secs,
         auto_out_at: row.auto_out_at,
-    });
-    match decide_recovery(input.as_ref(), now) {
+    };
+    match decide_recovery(Some(&input), now) {
         RecoveryDecision::Nothing => Ok(RecoveryOutcome {
             closed_at: None,
             auto: false,
@@ -690,7 +738,7 @@ pub(crate) fn recover_on_startup<C: Clock>(
             // 缓存里的 accumulated_secs = 心跳那一刻的**大计时器读数**（累计 + 本段实时）；
             // 恢复时须扣掉"本段在心跳前已走的部分"，否则与本段 elapsed 双计
             let total_at_beat = accumulated_secs.max(0);
-            let beat = last_beat_at.unwrap_or(now);
+            let beat = last_beat_at;
             let elapsed = if working {
                 (now - segment_start_at.unwrap_or(now)).max(0)
             } else {
@@ -716,7 +764,7 @@ pub(crate) fn recover_on_startup<C: Clock>(
             beat_after_action(ctx);
             crate::warn_diag(&format!(
                 "启动恢复：无缝续（停机 {}s，读数 {}s）",
-                now - last_beat_at.unwrap_or(now),
+                now - last_beat_at,
                 resumed
             ));
             Ok(RecoveryOutcome {
@@ -741,9 +789,13 @@ pub(crate) fn recover_on_startup<C: Clock>(
             }
             events.push((at, kind));
             poison("存储", ctx.storage.lock())?.insert_events(&events)?;
-            poison("存储", ctx.storage.lock())?.runtime_clear()?;
+            // FIX011.2：先落内存态，再清缓存——清理失败只落档，绝不把"已下班"结论留在半路
+            //（旧实现 `runtime_clear()?` 失败会直接返回，内存仍在岗、缓存仍在，重启即幽灵在岗）
             *poison("工作日", ctx.workday.lock())? = WorkdayState::Off;
             lock(ctx)?.reset();
+            if let Err(err) = poison("存储", ctx.storage.lock())?.runtime_clear() {
+                crate::warn_diag(&format!("启动恢复：运行态缓存清理失败（忽略）：{err}"));
+            }
             if let Err(err) = seal_days_inner(ctx, now) {
                 crate::warn_diag(&format!("启动恢复后按天汇总失败（忽略）：{err}"));
             }
@@ -754,7 +806,7 @@ pub(crate) fn recover_on_startup<C: Clock>(
                 } else {
                     "崩溃补记"
                 },
-                now - last_beat_at.unwrap_or(now)
+                now - last_beat_at
             ));
             Ok(RecoveryOutcome {
                 closed_at: Some(at),
@@ -843,6 +895,7 @@ pub(super) fn set_auto_out_watch<C: Clock>(
     watch.due_at = Some(due_at);
     watch.generation = watch.generation.wrapping_add(1);
     watch.pending_notified = false;
+    watch.last_arm_attempt_at = None;
     Ok(watch.generation)
 }
 
@@ -851,6 +904,7 @@ pub(super) fn clear_auto_out_watch<C: Clock>(ctx: &AppContext<C>) -> Result<(), 
     let mut watch = poison("自动下班", ctx.auto_out.lock())?;
     watch.due_at = None;
     watch.generation = watch.generation.wrapping_add(1);
+    watch.last_arm_attempt_at = None;
     Ok(())
 }
 
@@ -942,6 +996,30 @@ pub(crate) fn arm_auto_out_on_start<C: Clock>(
     set_auto_out_watch(ctx, crate::workday::shift_deadline(clock_in_at, remaining)).map(Some)
 }
 
+/// 补武装（FIX011.9）：在岗但基准缺失（启动武装失败 / 外部清空）时，每 30 秒最多重试一次；
+/// 成功返回新代次供调用方起兜底线程；未在岗 / 基准已在 / 节流未到 ⇒ `None`。
+///
+/// **锁序**：先释放 `auto_out` 锁再调用 `arm_auto_out_on_start`（后者会取 workday → settings /
+/// storage → 再取 auto_out；持锁再取会破序）。
+pub(crate) fn rearm_if_missing<C: Clock>(ctx: &AppContext<C>) -> Result<Option<u64>, CommandError> {
+    /// 重试间隔（秒）：100ms tick 下必须节流，否则每次评估都抢锁。
+    const REARM_INTERVAL_SECS: i64 = 30;
+    let now = now_secs(ctx)?;
+    {
+        let mut watch = poison("自动下班", ctx.auto_out.lock())?;
+        if watch.due_at.is_some() {
+            return Ok(None);
+        }
+        if let Some(last) = watch.last_arm_attempt_at {
+            if now.saturating_sub(last) < REARM_INTERVAL_SECS {
+                return Ok(None);
+            }
+        }
+        watch.last_arm_attempt_at = Some(now);
+    }
+    arm_auto_out_on_start(ctx)
+}
+
 /// 兜底自动下班线程（PL025.8）：到点自动下班——前端被关/崩溃也必执行。
 /// 循环读基准按 [`AutoOutStep`] 行动：未到点睡到点（远期按 60s 上限轮询，基准变更 1 分钟内被感知），
 /// 到点以基准时刻执行；基准换代（加班/下班/重新打卡）即让位，由新线程接手。
@@ -988,21 +1066,60 @@ pub(super) fn deliver_auto_out<C: Clock>(
     // FIX006.7：通知槽写入失败不再静默（只记一次）
     static NOTICE_POISON_LOGGED: AtomicBool = AtomicBool::new(false);
     match ctx.auto_out_notice.lock() {
-        Ok(mut slot) => *slot = Some(at),
+        Ok(mut slot) => *slot = Some(AutoOutNotice { at, emitted: false }),
         Err(_) => crate::warn_diag_once(
             &NOTICE_POISON_LOGGED,
             "自动下班通知槽锁中毒，前端可能取不到补拉提示",
         ),
     }
+    emit_auto_out(app, ctx, at)
+}
+
+/// 发送 `workday-auto-out` 并把通知槽标记为已送达（FIX011.10）：失败保持 `emitted = false`，
+/// 由 [`flush_auto_out_notice`] 在后续 tick 补发。
+fn emit_auto_out<C: Clock>(
+    app: &AppHandle,
+    ctx: &AppContext<C>,
+    at: i64,
+) -> Result<(), CommandError> {
     app.emit("workday-auto-out", at)
-        .map_err(|e| CommandError::Event(e.to_string()))
+        .map_err(|e| CommandError::Event(e.to_string()))?;
+    if let Ok(mut slot) = ctx.auto_out_notice.lock() {
+        if let Some(notice) = slot.as_mut() {
+            notice.emitted = true;
+        }
+    }
+    Ok(())
+}
+
+/// 待补发的提示时刻（纯读）：槽存在且尚未成功送达 ⇒ `Some(at)`；否则 `None`。
+fn pending_notice_at(slot: &Option<AutoOutNotice>) -> Option<i64> {
+    slot.as_ref().filter(|n| !n.emitted).map(|n| n.at)
+}
+
+/// 补发未送达的自动下班提示（FIX011.10）：`session_status` 每拍调用；无待发立即返回。
+/// 失败上抛由调用方 `warn_diag_once`（热循环只记一次）。
+pub(super) fn flush_auto_out_notice<C: Clock>(
+    app: &AppHandle,
+    ctx: &AppContext<C>,
+) -> Result<(), CommandError> {
+    let pending = match ctx.auto_out_notice.lock() {
+        Ok(slot) => pending_notice_at(&slot),
+        Err(_) => None,
+    };
+    match pending {
+        Some(at) => emit_auto_out(app, ctx, at),
+        None => Ok(()),
+    }
 }
 
 /// 取启动期自动下班通知（**取即清空**；仅"本进程内发生过自动下班"时有值）。
 pub(super) fn take_auto_out_notice_inner<C: Clock>(
     ctx: &AppContext<C>,
 ) -> Result<Option<i64>, CommandError> {
-    Ok(poison("自动下班通知", ctx.auto_out_notice.lock())?.take())
+    Ok(poison("自动下班通知", ctx.auto_out_notice.lock())?
+        .take()
+        .map(|notice| notice.at))
 }
 
 /// 读取启动期自动下班通知（前端挂载时拉一次；PATCH005.13）。
@@ -1491,6 +1608,77 @@ mod tests {
         assert_eq!(out3.resumed_secs, None);
     }
 
+    /// FIX011.2：流水已收口 + 残留缓存（下班事件已落库、缓存未清）⇒ 不得复活"幽灵在岗"。
+    #[test]
+    fn recovery_ignores_stale_runtime_after_clock_out() {
+        let clock = FakeClock::new();
+        let ctx = ctx(clock.clone());
+        clock_in_inner(&ctx, 1_000).unwrap();
+        clock.advance(secs(600));
+        clock_out_inner(&ctx, 1_600, EventKind::ClockOut).unwrap();
+        // 手工留下"新鲜"的陈旧缓存（模拟下班事件已写、runtime_clear 未执行/失败）
+        ctx.storage
+            .lock()
+            .unwrap()
+            .runtime_upsert(RuntimeState {
+                on_duty: true,
+                mode: RuntimeMode::Work,
+                segment_start_at: Some(1_500),
+                duty_clock_in_at: Some(1_000),
+                auto_out_at: Some(30_000),
+                accumulated_secs: 600,
+                last_beat_at: 1_600,
+            })
+            .unwrap();
+
+        let outcome = recover_on_startup(&ctx, 1_700).unwrap();
+        assert_eq!(outcome.closed_at, None, "不应补下班");
+        assert_eq!(outcome.resumed_secs, None, "不得无缝续");
+        assert!(
+            !ctx.workday.lock().unwrap().is_on_duty(),
+            "不得复活在岗（幽灵在岗）"
+        );
+        assert_eq!(
+            ctx.storage.lock().unwrap().runtime_get().unwrap(),
+            None,
+            "残留缓存已清"
+        );
+        assert_eq!(
+            super::super::session::status_snapshot(&ctx).unwrap().state,
+            "idle"
+        );
+    }
+
+    /// FIX011.2：有未闭合打卡但缓存打卡时刻不一致 ⇒ 不信任缓存（清掉 + 不恢复）。
+    #[test]
+    fn recovery_distrusts_cache_with_mismatched_clock_in() {
+        let clock = FakeClock::new();
+        let ctx = ctx(clock.clone());
+        clock_in_inner(&ctx, 1_000).unwrap(); // 流水：1_000 未闭合
+        ctx.storage
+            .lock()
+            .unwrap()
+            .runtime_upsert(RuntimeState {
+                on_duty: true,
+                mode: RuntimeMode::Work,
+                segment_start_at: Some(900),
+                duty_clock_in_at: Some(900), // 与流水不一致
+                auto_out_at: Some(30_000),
+                accumulated_secs: 100,
+                last_beat_at: 1_100,
+            })
+            .unwrap();
+
+        let outcome = recover_on_startup(&ctx, 1_150).unwrap();
+        assert_eq!(outcome.resumed_secs, None, "不信任缓存 ⇒ 不无缝续");
+        assert_eq!(outcome.closed_at, None, "也不补下班");
+        assert_eq!(
+            ctx.storage.lock().unwrap().runtime_get().unwrap(),
+            None,
+            "不一致缓存已清"
+        );
+    }
+
     /// PL027.4：纯判定边界——恰好宽限内 = 无缝续、宽限外 = 补下班、越过自动下班点取该点。
     #[test]
     fn decide_recovery_boundaries() {
@@ -1601,14 +1789,38 @@ mod tests {
         assert_eq!(take_recovery_notice_inner(&ctx).unwrap(), None, "取过即空");
     }
 
-    /// PATCH005.13：启动期「自动下班」通知存槽 / 取即空（前端挂载补拉的依据）。
+    /// PATCH005.13 / FIX011.10：启动期「自动下班」通知存槽 / 取即空；`emitted` 驱动补发判定。
     #[test]
     fn auto_out_notice_stash_and_take_once() {
         let ctx = ctx(FakeClock::new());
         assert_eq!(take_auto_out_notice_inner(&ctx).unwrap(), None);
-        *ctx.auto_out_notice.lock().unwrap() = Some(12_345);
+        *ctx.auto_out_notice.lock().unwrap() = Some(AutoOutNotice {
+            at: 12_345,
+            emitted: false,
+        });
         assert_eq!(take_auto_out_notice_inner(&ctx).unwrap(), Some(12_345));
         assert_eq!(take_auto_out_notice_inner(&ctx).unwrap(), None, "取过即空");
+    }
+
+    /// FIX011.10：补发判定是纯读——未送达才补发，已送达 / 无槽都不补发。
+    #[test]
+    fn pending_notice_only_when_not_emitted() {
+        assert_eq!(pending_notice_at(&None), None);
+        assert_eq!(
+            pending_notice_at(&Some(AutoOutNotice {
+                at: 1_000,
+                emitted: false
+            })),
+            Some(1_000)
+        );
+        assert_eq!(
+            pending_notice_at(&Some(AutoOutNotice {
+                at: 1_000,
+                emitted: true
+            })),
+            None,
+            "已成功送达 ⇒ 不再补发"
+        );
     }
 
     /// FIX002.4：自动下班路径段末事件随下班记回填时刻（与纯归约契约测试口径一致）。
@@ -2148,6 +2360,48 @@ mod tests {
         );
         clock_out_inner(&ctx, 2_000, EventKind::ClockOut).unwrap();
         assert_eq!(ctx.auto_out.lock().unwrap().due_at, None, "下班撤基准");
+    }
+
+    /// FIX011.9：基准缺失的自愈——在岗 + `due_at` 为 None ⇒ 补武装并返回新代次；
+    /// 30s 节流内不重复；未在岗不武装。
+    #[test]
+    fn rearm_restores_missing_watch_with_throttle() {
+        let clock = FakeClock::new();
+        let ctx = ctx(clock.clone());
+        begin_duty(&ctx);
+        assert!(ctx.auto_out.lock().unwrap().due_at.is_some(), "打卡已武装");
+
+        // 模拟武装丢失（启动武装失败 / 外部清空）
+        {
+            let mut watch = ctx.auto_out.lock().unwrap();
+            watch.due_at = None;
+            watch.last_arm_attempt_at = None;
+        }
+        let generation = rearm_if_missing(&ctx).unwrap();
+        assert!(generation.is_some(), "应补武装并返回新代次");
+        assert!(ctx.auto_out.lock().unwrap().due_at.is_some(), "基准已重建");
+
+        // 节流期内（同秒）不再尝试
+        {
+            let mut watch = ctx.auto_out.lock().unwrap();
+            watch.due_at = None;
+            watch.last_arm_attempt_at = Some(now_secs(&ctx).unwrap());
+        }
+        assert_eq!(rearm_if_missing(&ctx).unwrap(), None, "30s 内不重复尝试");
+        assert!(
+            ctx.auto_out.lock().unwrap().due_at.is_none(),
+            "节流期内不得武装"
+        );
+
+        // 越过 30s ⇒ 又能补武装
+        clock.advance(secs(31));
+        assert!(rearm_if_missing(&ctx).unwrap().is_some(), "节流到期后重试");
+        assert!(ctx.auto_out.lock().unwrap().due_at.is_some());
+
+        // 未在岗：不武装（全路径调用 ctx 助手：本用例已把 ctx 绑定为上下文变量）
+        let off = crate::commands::test_support::ctx(FakeClock::new());
+        assert_eq!(rearm_if_missing(&off).unwrap(), None);
+        assert!(off.auto_out.lock().unwrap().due_at.is_none());
     }
 
     /// PL025.9 + PATCH005.3：加班 = **+4h 步进**（此例基准 8h → 上限 12h）+ 写 overtime 事件 + 换代；

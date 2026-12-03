@@ -60,6 +60,18 @@ pub enum SessionState {
     },
 }
 
+/// 会话整机快照（FIX011.1）：**状态 + 已累计 + 本段进程外时长**三者同源。
+///
+/// 命令层"先改状态、后落库"的动作（`resume`）失败时要整机回滚：`resume()` 会把 `carry`
+/// 并入 `accumulated` 并清零（无缝续班的本段进程外时长），只回 `state` 会让 `total()` 少掉
+/// 这一段 ⇒ 读数缺口、且退出时被心跳写成少算的运行态（见 [`WorkSession::restore_snapshot`]）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionSnapshot {
+    state: SessionState,
+    accumulated: Duration,
+    carry: Duration,
+}
+
 /// 状态机操作错误：非法状态下的操作严格报错，不静默忽略（AGENTS.md 错误策略主线）。
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum SessionError {
@@ -147,7 +159,10 @@ impl<C: Clock> WorkSession<C> {
         Ok(())
     }
 
-    /// 暂停：仅 Running 合法；本段时长并入累计并返回（PL002 落库取数源）。
+    /// 暂停：仅 Running 合法；本段时长并入累计，并返回**本进程内**的本段时长
+    /// （`now − start`，**不含 `carry`**）。返回值仅供 `pause` 失败回滚（`undo_pause`）使用；
+    /// **落库不以返回值为准**——PL027 起由 `SegmentEnd` 事件时刻推出（见 `commands/session` 的
+    /// `mark_segment`），FIX011.7 订正原"PL002 落库取数源"的失实表述。
     /// # 错误
     /// 非 Running 态返回 [`SessionError::NotRunning`]。
     pub fn pause(&mut self) -> Result<Duration, SessionError> {
@@ -212,10 +227,25 @@ impl<C: Clock> WorkSession<C> {
         self.state = SessionState::Running { start };
     }
 
-    /// 恢复状态快照（命令层留痕失败回滚专用）：仅回写状态字段、不动累计——
-    /// resume 失败回 Paused 语义正确（resume 本就不改累计）。
-    pub fn restore_state(&mut self, state: SessionState) {
-        self.state = state;
+    /// 取整机快照（命令层失败回滚专用）：状态、累计与本段进程外时长一并复制。
+    pub fn snapshot(&self) -> SessionSnapshot {
+        SessionSnapshot {
+            state: self.state,
+            accumulated: self.accumulated,
+            carry: self.carry,
+        }
+    }
+
+    /// 整机回滚到快照（命令层留痕失败专用）：**三字段一并回填**。
+    ///
+    /// 为什么不能只回 `state`（FIX011.1）：`resume()` 会把 `carry` 并入 `accumulated` 并清零，
+    /// 而 `total()` 在 Paused 态读的是 `elapsed + carry`——只回状态会让 `total()` 丢掉 `carry`
+    /// （无缝续班的进程外时长），且此时 `accumulated` 与 `elapsed` 不一致；若紧接着退出，心跳
+    /// 会把少算的读数写进运行态缓存，重启后无法找回。
+    pub fn restore_snapshot(&mut self, snapshot: SessionSnapshot) {
+        self.state = snapshot.state;
+        self.accumulated = snapshot.accumulated;
+        self.carry = snapshot.carry;
     }
 
     /// 按"本段已走时长 + 此前累计"恢复运行态（PL027.4 崩溃恢复专用）：内部以当前单调时刻
@@ -529,19 +559,48 @@ mod tests {
         assert_eq!(s.pause().unwrap(), secs(150));
     }
 
-    /// FIX002.1：restore_state 仅回写状态、不动累计——resume 失败回 Paused 语义完整。
+    /// FIX011.1：整机快照回滚——Paused 语义与累计都回到 `resume` 之前。
     #[test]
-    fn restore_state_recovers_paused_without_touching_accumulated() {
+    fn snapshot_rollback_restores_paused_state() {
         let clock = FakeClock::new();
         let mut s = WorkSession::new(clock.clone());
         s.start().unwrap();
         clock.advance(secs(100));
         s.pause().unwrap();
-        let snapshot = *s.state();
+        let snapshot = s.snapshot();
         s.resume().unwrap();
-        s.restore_state(snapshot);
+        s.restore_snapshot(snapshot);
         assert_eq!(s.state(), &SessionState::Paused { elapsed: secs(100) });
         assert_eq!(s.total(), secs(100));
+    }
+
+    /// FIX011.1（P2）：无缝续班回滚不能丢 `carry`——`resume()` 会把它并入累计并清零，
+    /// 旧实现只回 `state` ⇒ `total()` 少掉进程外那段（读数缺口）。
+    #[test]
+    fn snapshot_rollback_keeps_carry_after_seamless_resume() {
+        let clock = FakeClock::new();
+        let mut s = WorkSession::new(clock.clone());
+        // 无缝续：本段在进程外已走 27 分钟、此前累计 5 分钟
+        s.restore_running_elapsed(secs(27 * 60), secs(5 * 60));
+        clock.advance(secs(10));
+        assert_eq!(s.total(), secs(32 * 60 + 10));
+        s.pause().unwrap();
+        let snapshot = s.snapshot();
+        let before = s.total();
+        s.resume().unwrap();
+        s.restore_snapshot(snapshot);
+        assert_eq!(s.total(), before, "回滚后总读数不得丢 carry");
+        assert_eq!(
+            s.state(),
+            &SessionState::Paused {
+                elapsed: secs(5 * 60 + 10)
+            },
+            "状态回到 pause 后的 Paused（carry 仍单列）"
+        );
+        // 回滚后再 resume：读数仍连续（carry 已被正确保留）
+        s.resume().unwrap();
+        clock.advance(secs(5));
+        assert_eq!(s.total(), before + secs(5));
     }
 
     // —— PL027.5：崩溃恢复的会话入口 ——

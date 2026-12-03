@@ -3,6 +3,7 @@
 //! PL005：计时门禁（未上班严格拒绝）+ 段起止事件留痕（按下时间点，图谱数据源）。
 
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::AtomicBool;
 use tauri::{AppHandle, Emitter, State};
 
 use super::workday::require_on_duty;
@@ -123,15 +124,16 @@ pub(super) fn pause_session<C: Clock>(ctx: &AppContext<C>) -> Result<(), Command
 }
 
 /// 继续：仅 Paused 合法，累计被继承；提醒触发状态清零（新段起算）；段起点留痕；
-/// 留痕失败回滚回 Paused（FIX002.1——resume 不动累计，快照即完整体）。
+/// 留痕失败回滚回 Paused（FIX011.1：**整机快照回滚**——状态 / 累计 / `carry` 一并回填；
+/// 旧实现只回状态，会把无缝续班的进程外时长从读数里丢掉）。
 /// （在岗不变量：Paused 只会出现在在岗期间——下班时会话已复位 Idle，故无需再过门禁。）
 fn resume_session<C: Clock>(ctx: &AppContext<C>) -> Result<(), CommandError> {
-    let snapshot = *lock(ctx)?.state();
+    let snapshot = lock(ctx)?.snapshot();
     lock(ctx)?.resume()?;
     let outcome =
         mark_segment(ctx, EventKind::SegmentStart).and_then(|()| clear_reminder_fire(ctx));
     if let Err(err) = outcome {
-        lock(ctx)?.restore_state(snapshot);
+        lock(ctx)?.restore_snapshot(snapshot);
         return Err(err);
     }
     super::workday::beat_after_action(ctx);
@@ -291,6 +293,25 @@ pub async fn session_status(
     // 本帧 status 可能仍是关闭前的快照，前端下一 tick（100ms）自然对齐
     if let Some(out_at) = super::workday::try_auto_clock_out(&handle)? {
         super::workday::deliver_auto_out(&app, &handle, out_at)?;
+    }
+    // FIX011.9：兜底武装自愈——启动武装失败 / 基准缺失时每 30s 有界重试一次，成功即起兜底线程；
+    // 失败只记一次，本拍快照照常返回（自动下班是兜底层，不得把状态查询拖红）。
+    static REARM_FAIL_LOGGED: AtomicBool = AtomicBool::new(false);
+    match super::workday::rearm_if_missing(&handle) {
+        Ok(Some(generation)) => super::workday::spawn_auto_out_watcher(&app, generation),
+        Ok(None) => {}
+        Err(err) => crate::warn_diag_once(
+            &REARM_FAIL_LOGGED,
+            &format!("自动下班基准重建失败（忽略，30s 后重试）：{err}"),
+        ),
+    }
+    // FIX011.10：未送达的自动下班提示随 tick 补发（槽内 emitted=false；前端取走即清）。
+    static NOTICE_FLUSH_FAIL_LOGGED: AtomicBool = AtomicBool::new(false);
+    if let Err(err) = super::workday::flush_auto_out_notice(&app, &handle) {
+        crate::warn_diag_once(
+            &NOTICE_FLUSH_FAIL_LOGGED,
+            &format!("自动下班提示补发失败（忽略）：{err}"),
+        );
     }
     Ok(status)
 }
@@ -790,5 +811,43 @@ mod tests {
         assert_eq!(s.state, "paused");
         assert_eq!(s.segment_ms, 0);
         assert!(!s.reminder_fired, "暂停即 clear（PATCH002 语义）");
+    }
+
+    /// FIX011.1（P2）：`resume` 留痕失败时**整机回滚**——读数不得丢 `carry`。
+    /// 失败注入 = 毒化存储锁（持锁 panic），使 `mark_segment` 必失败；会话锁不受影响。
+    #[test]
+    fn resume_rollback_keeps_total_when_mark_segment_fails() {
+        use std::panic::{catch_unwind, AssertUnwindSafe};
+
+        let clock = FakeClock::new();
+        let ctx = ctx(clock.clone());
+        begin_duty(&ctx);
+        // 模拟无缝续：本段在进程外已走 27 分钟、此前累计 5 分钟
+        ctx.session
+            .lock()
+            .unwrap()
+            .restore_running_elapsed(secs(27 * 60), secs(5 * 60));
+        pause_session(&ctx).unwrap();
+        let before = ctx.session.lock().unwrap().total();
+        assert_eq!(before, secs(32 * 60), "夹具前提：pause 后读数含 carry");
+
+        // 毒化存储锁 ⇒ resume 的 SegmentStart 留痕必失败（会话锁保持可用）
+        let poisoned = catch_unwind(AssertUnwindSafe(|| {
+            let _guard = ctx.storage.lock().unwrap();
+            panic!("poison storage for resume rollback test");
+        }));
+        assert!(poisoned.is_err());
+
+        let err = resume_session(&ctx).expect_err("留痕失败应上抛");
+        assert!(
+            matches!(err, CommandError::Poisoned("存储")),
+            "失败应来自存储锁：{err:?}"
+        );
+        let session = ctx.session.lock().unwrap();
+        assert_eq!(session.total(), before, "回滚后读数不得丢 carry");
+        assert!(
+            matches!(session.state(), SessionState::Paused { .. }),
+            "回滚后回到 Paused"
+        );
     }
 }

@@ -100,18 +100,18 @@ CREATE TABLE days (
 
 ## 3. 技术栈
 
-| 层     | 选型                                     | 理由                                                                 |
-| ------ | ---------------------------------------- | -------------------------------------------------------------------- |
-| 框架   | Tauri 2（Rust + 系统 WebView）           | 三端玻璃插件成熟、包体小（~10MB）                                    |
-| 语言   | Rust（后端全部业务）                     | 学习目标 + 状态机/SQLite 表达自然                                    |
-| 前端   | Vue 3 + TypeScript + Vite                | 与系列一致，组件化玻璃卡片                                           |
-| 存储   | rusqlite（SQLite）                       | 零配置本地库                                                         |
-| 玻璃   | 前端 CSS（CT 分态纱）+ 恒纯 alpha 透明窗 | 三端天然同构、无 OS 材质依赖；Rust 仅转发焦点态与 Win11 窗口框架整定 |
-| 通知   | tauri-plugin-notification                | 系统通知                                                             |
-| 托盘   | Tauri 内置 tray API                      | 常驻 + 菜单（PL004 已落地）                                          |
-| 热键   | tauri-plugin-global-shortcut             | 全局快捷键（PL004 已落地）                                           |
-| 单实例 | tauri-plugin-single-instance             | 防双开（PL004 已落地）                                               |
-| 测试   | cargo test（Rust 单测）                  | 41 项核心逻辑全测；vitest 前端测试未启用（前端纯展示，可选）         |
+| 层     | 选型                                                | 理由                                                                        |
+| ------ | --------------------------------------------------- | --------------------------------------------------------------------------- |
+| 框架   | Tauri 2（Rust + 系统 WebView）                      | 三端玻璃插件成熟、包体小（~10MB）                                           |
+| 语言   | Rust（后端全部业务）                                | 学习目标 + 状态机/SQLite 表达自然                                           |
+| 前端   | Vue 3 + TypeScript + Vite                           | 与系列一致，组件化玻璃卡片                                                  |
+| 存储   | rusqlite（SQLite）                                  | 零配置本地库                                                                |
+| 玻璃   | 前端 CSS（CT 分态纱）+ 恒纯 alpha 透明窗            | 三端天然同构、无 OS 材质依赖；Rust 仅转发焦点态与 Win11 窗口框架整定        |
+| 通知   | tauri-plugin-notification                           | 系统通知                                                                    |
+| 托盘   | Tauri 内置 tray API                                 | 常驻 + 菜单（PL004 已落地）                                                 |
+| 热键   | tauri-plugin-global-shortcut                        | 全局快捷键（PL004 已落地）                                                  |
+| 单实例 | 手写命名互斥体闸门（`core/src/single_instance.rs`） | 防双开（FIX006；原 `tauri-plugin-single-instance` 已删）                    |
+| 测试   | cargo test（Rust 单测）+ vitest（前端）             | Rust 核心逻辑全测；前端 vitest **已启用**（`ui/tests/`，`npm test`，CI 跑） |
 
 ## 4. 界面设计（玻璃艺术）
 
@@ -129,7 +129,7 @@ CREATE TABLE days (
 └─────────────────────────────────────┘
 ```
 
-- 无边框 + `transparent: true` + Acrylic，卡片用半透明 + backdrop-filter
+- 无边框 + `transparent: true`：恒纯 alpha 透明窗 + 前端分态纱；**系统背板仅"板开且窗口聚焦"时按需挂摘**（PL029），平时纯透明
 - 深色/浅色跟随系统（✅ 已实现，prefers-color-scheme）
 - 窗口 360×480 固定尺寸，全窗可拖动摆放（data-tauri-drag-region）
 - 显示定案（2026-09-08）：HH:MM:SS → **HH:MM:SS.d 十分秒位**
@@ -213,8 +213,8 @@ capsule-pulse/
 
 ### Phase 6 — 打包与分发（约 1 周）
 
-- [ ] Windows 打包（形态待拍板：绿色版 vs NSIS/MSI 安装器——双落址与 AUMID 署名的权衡）
-- [ ] 正式应用/托盘图标、版本发布流程
+- [x] Windows 打包：绿色单 exe + zip（v0.2.0 / v0.2.1 已发布；v0.2.2 起 tag 触发 GitHub Actions 自动发版）
+- [x] 正式应用/托盘图标、版本发布流程
 - [ ] 自动更新（tauri-updater，可选）
 - [ ] 验收：从零安装可运行（Windows；跨端产物随 Phase 7）
 

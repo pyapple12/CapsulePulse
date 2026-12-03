@@ -100,6 +100,8 @@ describe("表盘组件接线（PATCH015）：基准必须由数据日零点传�
   const REST_END = at(2026, 12, 1, 0, 40);
   const NOW = at(2026, 12, 1, 3, 0);
   const sec = (ms: number): number => Math.floor(ms / 1000);
+  /** FIX011.23（C5）：组件实例提到作用域级、统一在 afterEach 卸载——断言失败时也不残留实例 */
+  let wrapper: ReturnType<typeof mount> | undefined;
 
   beforeEach(() => {
     // 固定"此刻"= 03:00（表盘按 secTs 裁剪到 now，必须可控才能断言弧）
@@ -108,12 +110,14 @@ describe("表盘组件接线（PATCH015）：基准必须由数据日零点传�
   });
 
   afterEach(() => {
+    wrapper?.unmount();
+    wrapper = undefined;
     vi.useRealTimers();
     document.body.innerHTML = "";
   });
 
   it("跨零点班的休息弧落在第三圈（A54），外圈（A72）不出现", async () => {
-    const wrapper = mount(TimerCard, {
+    wrapper = mount(TimerCard, {
       attachTo: document.body,
       props: {
         day: {
@@ -151,7 +155,5 @@ describe("表盘组件接线（PATCH015）：基准必须由数据日零点传�
     expect(has("rest", 54), "次日 00:10–00:40 的休息弧应在第三圈").toBeGreaterThan(0);
     // 该夹具整段都在内圈/内内圈 ⇒ 外圈 72 一个弧都不该有（旧实现会让次日段落这里）
     expect(has("work", 72) + has("rest", 72), "外圈不应出现弧").toBe(0);
-
-    wrapper.unmount();
   });
 });

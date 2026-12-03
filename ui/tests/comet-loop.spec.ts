@@ -60,10 +60,11 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 
-/** rAF 登记表（存活回调 = 已排程、尚未跑的帧回调） */
+/** rAF 登记表（存活回调 = 已排程、尚未跑的帧回调）＋ 取消记录（FIX011.18：证明"真撤排程"） */
 const raf = vi.hoisted(() => ({
   live: new Map<number, FrameRequestCallback>(),
   seq: 0,
+  cancelled: [] as number[],
 }));
 
 beforeEach(() => {
@@ -76,12 +77,14 @@ beforeEach(() => {
   });
   raf.live.clear();
   raf.seq = 0;
+  raf.cancelled.length = 0;
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback): number => {
     raf.seq += 1;
     raf.live.set(raf.seq, cb);
     return raf.seq;
   });
   vi.stubGlobal("cancelAnimationFrame", (id: number): void => {
+    raf.cancelled.push(id);
     raf.live.delete(id);
   });
 });
@@ -144,9 +147,24 @@ describe("彗星循环启停纪律（FIX010.1）", () => {
     tickFrames(2);
     expect(raf.live.size, "回到在岗只允许一条链").toBe(1);
 
-    // ④ 卸载后不留存活链（`onUnmounted` 回收生效）
+    // ③b FIX011.18：板关/开往返也必须启停成对（另一条 display:none 分支）
+    await wrapper.setProps({ open: false });
+    await flushAll();
+    tickFrames(1); // 让板关后已排的那一帧跑到（回调见 !open ⇒ 不自排）
+    expect(raf.live.size, "关板必须停机").toBe(0);
+    await wrapper.setProps({ open: true });
+    await flushAll();
+    expect(raf.live.size, "重开板只允许一条链").toBe(1);
+
+    // ④ 卸载后不留存活链：**先断言排程已撤**（不等下一帧；否则 destroyed 早退会掩盖漏撤回归），
+    // 并断言 cancelAnimationFrame 真被调用过（FIX011.18：原顺序 tick 后再断言，漏撤也能通过）
+    const cancelledBefore = raf.cancelled.length;
     wrapper.unmount();
     wrapper = undefined;
+    expect(raf.live.size, "卸载须立即撤掉已排程的帧").toBe(0);
+    expect(raf.cancelled.length, "卸载须真正调用 cancelAnimationFrame").toBeGreaterThan(
+      cancelledBefore,
+    );
     tickFrames(1);
     expect(raf.live.size, "卸载后不应有存活链").toBe(0);
   });

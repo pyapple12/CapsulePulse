@@ -1,6 +1,6 @@
 /* 时间图谱：分段进度条 + R/W/D 节点 + 节点彗星发射流（PL013 起整幅 SVG 同坐标系：
    段/节点/白纹同一次光栅化，缩放/DPI 变化零漂移；viewBox = 实际像素宽 × 12，JS 每帧同步）
-   PL018.1 自 design/assets/css/graph.css 1:1 落位；单一来源 = design 侧，零差异 */
+   PL018.1 自 design/assets/css/graph.css 落位；已按 PATCH003/004/006/014 多次整定（设计稿此后冻结，不再同步） */
 #graphSvg {
   display: block;
   /* PATCH003.1/.5：画布左右各扩 6px（= 圆角半径），吃进板子已有的 12px 内边距——

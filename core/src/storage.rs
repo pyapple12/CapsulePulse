@@ -93,11 +93,13 @@ pub struct DayRollup {
     pub work_secs: i64,
     /// 休息秒数。
     pub rest_secs: i64,
-    /// 首个窗口起点（无数据日 None）。
+    /// **预留字段（FIX011.8：当前无生产消费者）**：首个窗口起点（无数据日 None）。
+    /// 仅随封口写入、`day_get` 读回结构体，但 `week_detail` / `days_totals` 都不读该值；
+    /// 保留用于诊断与未来明细，删除需 schema 迁移（`days` 整表重建）。
     pub first_in_at: Option<i64>,
-    /// 末个窗口终点（未下班 None）。
+    /// **预留字段（FIX011.8：当前无生产消费者）**：末个窗口终点（未下班 None）。同 `first_in_at`。
     pub last_out_at: Option<i64>,
-    /// 滚动落库时刻（Unix 秒）。
+    /// **预留字段（FIX011.8：当前无生产消费者）**：滚动落库时刻（Unix 秒）。同 `first_in_at`。
     pub sealed_at: i64,
 }
 

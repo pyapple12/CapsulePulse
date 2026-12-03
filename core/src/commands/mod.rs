@@ -38,6 +38,19 @@ pub struct AutoOutWatch {
     pub generation: u64,
     /// 待决提示是否已发（到点前 60s 只提示一次）。
     pub pending_notified: bool,
+    /// FIX011.9：上次"补武装"尝试的时刻（Unix 秒）——仅在 `due_at` 缺失时可用的 30s 节流；
+    /// 放在本结构内而非全局静态，避免并行测试互扰（同一上下文内确定性可测）。
+    pub last_arm_attempt_at: Option<i64>,
+}
+
+/// 一次性自动下班通知（FIX011.10）：`emitted` = 本进程内是否已成功 `emit`；
+/// 失败时槽保留（`false`），由 `session_status` 每拍补发，前端 `take` 取走即清。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AutoOutNotice {
+    /// 自动下班的记账时刻（Unix 秒）。
+    pub at: i64,
+    /// 是否已成功发送 `workday-auto-out` 事件。
+    pub emitted: bool,
 }
 
 /// 墙钟抽象（PL027.6）：命令层取"当下 Unix 秒"的统一入口——生产用 [`SystemWallClock`]，
@@ -89,8 +102,9 @@ pub struct AppContext<C: Clock = RealClock> {
     pub wall: Box<dyn WallClock>,
     /// 一次性启动恢复提示（PL027.8）：仅"判下班"分支有值；前端取一次即清空。
     pub recovery: Mutex<Option<workday::RecoveryOutcome>>,
-    /// PATCH005.13：启动期「自动下班」通知槽（后端在 webview 装载前 emit 的事件会被丢）
-    pub auto_out_notice: Mutex<Option<i64>>,
+    /// PATCH005.13 / FIX011.10：启动期「自动下班」通知槽（后端在 webview 装载前 emit 的事件会被丢）；
+    /// `emitted` 标记用于"发送失败随 tick 补发"，前端取走即清。
+    pub auto_out_notice: Mutex<Option<AutoOutNotice>>,
 }
 
 /// 命令层错误：跨 IPC 序列化为字符串（前端在 promise reject 的 message 中读到文案）。

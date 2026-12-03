@@ -1,5 +1,5 @@
-//! 单实例闸门（FIX006.10 定案）：在**进程第一行**判重——第二个 exe「开不了」，且
-//! **不碰数据库、不写日志、不建窗、不出托盘**（零副作用）。
+//! 单实例闸门（FIX006.10 定案）：启动早期判重——第二个 exe「开不了」，且
+//! **正常路径不碰数据库、不写日志、不建窗、不出托盘**（零副作用；失败/降级路径只落诊断日志）。
 //!
 //! 为什么不用 `tauri-plugin-single-instance`（实证 2.4.4 `platform_impl/windows.rs:69-96`）：
 //! 它的判定跑在**插件 setup**（晚于 `run()` 前段的开库与留痕），且靠 `FindWindowW` 去找首实例
@@ -131,6 +131,11 @@ static MUTEX_HANDLE: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicI
 #[cfg(target_os = "windows")]
 const ERROR_ALREADY_EXISTS: u32 = 183;
 
+/// `ERROR_ACCESS_DENIED`：对象已存在、但当前会话的 DACL 打不开（跨用户会话）——语义上仍是
+/// "已有实例"（FIX011.4：旧实现归 `Failed` ⇒ 放行双开，共享 `pulse.db`）。
+#[cfg(target_os = "windows")]
+const ERROR_ACCESS_DENIED: u32 = 5;
+
 /// `WaitForSingleObject` 成功返回。
 #[cfg(target_os = "windows")]
 const WAIT_OBJECT_0: u32 = 0;
@@ -218,31 +223,67 @@ impl SecurityAttributes {
 enum MutexOutcome {
     /// 本进程创建成功（首个实例）——携带句柄。
     First(isize),
-    /// 已有实例（撞名）。
+    /// 已有实例（撞名 / 跨用户会话打不开）。
     Second,
     /// 调用失败（放行）。
     Failed(String),
 }
 
-/// 在 `Global\` 下建互斥体：成功=首个；`ERROR_ALREADY_EXISTS`=已有实例。
+/// `CreateMutexW` 结果分类（纯函数，便于直测 `ERROR_ACCESS_DENIED` 分支）：
+/// 句柄非空 ⇒ `183` 判已有实例、其余判首个；句柄为空 ⇒ **只有 `5` 判已有实例**，其余失败。
+#[cfg(target_os = "windows")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MutexClass {
+    /// 新建成功。
+    First,
+    /// 已有实例。
+    Second,
+    /// 真失败（放行）。
+    Failed,
+}
+
+#[cfg(target_os = "windows")]
+fn classify_create(handle: isize, err: u32) -> MutexClass {
+    if handle != 0 {
+        if err == ERROR_ALREADY_EXISTS {
+            MutexClass::Second
+        } else {
+            MutexClass::First
+        }
+    } else if err == ERROR_ACCESS_DENIED {
+        MutexClass::Second
+    } else {
+        MutexClass::Failed
+    }
+}
+
+/// 在 `Global\` 下建互斥体：成功=首个；`ERROR_ALREADY_EXISTS` / `ERROR_ACCESS_DENIED`=已有实例。
+///
+/// FIX011.4 两处加固：① `CreateMutexW` **新建成功时不保证清零 last error** ⇒ 调用前显式
+/// `SetLastError(0)`，避免线程上残留的 183 把首实例误判成第二实例（症状 = 双击打不开）；
+/// ② 跨用户会话对象存在但 DACL 拒绝打开时返回 NULL + 5 ⇒ 与 183 同判 `Second`（退出比双开安全）。
 #[cfg(target_os = "windows")]
 fn acquire_mutex(name: &str) -> MutexOutcome {
     let wide_name = wide(name);
     let attrs = SecurityAttributes::permissive();
     // 注意：`GetLastError` 必须紧跟调用读取（其后不得插入其它 API）
+    unsafe { SetLastError(0) };
     let handle = unsafe { CreateMutexW(attrs.ptr(), 0, wide_name.as_ptr()) };
-    if handle == 0 {
-        let err = unsafe { GetLastError() };
-        return MutexOutcome::Failed(format!("CreateMutexW 失败（GetLastError={err}）"));
-    }
     let err = unsafe { GetLastError() };
-    if err == ERROR_ALREADY_EXISTS {
-        unsafe {
-            CloseHandle(handle);
+    match classify_create(handle, err) {
+        MutexClass::First => MutexOutcome::First(handle),
+        MutexClass::Second => {
+            if handle != 0 {
+                unsafe {
+                    CloseHandle(handle);
+                }
+            }
+            MutexOutcome::Second
         }
-        return MutexOutcome::Second;
+        MutexClass::Failed => {
+            MutexOutcome::Failed(format!("CreateMutexW 失败（GetLastError={err}）"))
+        }
     }
-    MutexOutcome::First(handle)
 }
 
 /// 给已有实例发"唤前"脉冲。**两种结果都只落档、不阻断退出**（唤起是体验层；白名单登记项）：
@@ -314,6 +355,8 @@ extern "system" {
     fn CloseHandle(handle: isize) -> i32;
     /// 取最近一次错误码（必须紧跟目标调用读取）。
     fn GetLastError() -> u32;
+    /// 显式设置线程 last error（FIX011.4：新建命名对象前清零，防陈旧 183 误判）。
+    fn SetLastError(err: u32);
     /// 初始化安全描述符（`revision` = 1）。
     fn InitializeSecurityDescriptor(sd: *mut core::ffi::c_void, revision: u32) -> i32;
     /// 设置 DACL（`dacl` 传 NULL 且 `present` 非 0 ⇒ 全权）。
@@ -323,4 +366,77 @@ extern "system" {
         dacl: *const core::ffi::c_void,
         defaulted: i32,
     ) -> i32;
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    /// 每个用例独立名字：并行测试互不撞名，也让"同名再建"的语义可控。
+    fn unique_name(tag: &str) -> String {
+        static SEQ: AtomicU32 = AtomicU32::new(0);
+        format!(
+            "Global\\CapsulePulse-Test-{}-{}-{}",
+            std::process::id(),
+            tag,
+            SEQ.fetch_add(1, Ordering::SeqCst)
+        )
+    }
+
+    /// 释放首个实例句柄（测试专用；生产侧句柄**永不关闭**）。
+    fn close(outcome: MutexOutcome) {
+        if let MutexOutcome::First(handle) = outcome {
+            unsafe { CloseHandle(handle) };
+        }
+    }
+
+    /// 新建命名对象 ⇒ `First`；同名再建（首个句柄仍在）⇒ `Second`。
+    #[test]
+    fn acquire_mutex_first_then_second() {
+        let name = unique_name("first-second");
+        let first = acquire_mutex(&name);
+        assert!(
+            matches!(first, MutexOutcome::First(_)),
+            "首个实例应判 First"
+        );
+        let second = acquire_mutex(&name);
+        assert!(
+            matches!(second, MutexOutcome::Second),
+            "同名再建应判 Second"
+        );
+        close(first);
+    }
+
+    /// FIX011.4 ①：线程 last error 残留 183 时，新建对象仍必须判 `First`。
+    /// （本机实测：当前 Windows 的 `CreateMutexW` 新建成功即把 last error 归零 ⇒ 本用例是
+    /// **跨 Windows 版本的行动守卫**，不构成本机红灯；`SetLastError(0)` 仍按 API 契约保留。）
+    #[test]
+    fn acquire_mutex_ignores_stale_last_error() {
+        let name = unique_name("stale-183");
+        unsafe { SetLastError(ERROR_ALREADY_EXISTS) };
+        let outcome = acquire_mutex(&name);
+        assert!(
+            matches!(outcome, MutexOutcome::First(_)),
+            "残留 183 不得把首实例误判为 Second"
+        );
+        close(outcome);
+    }
+
+    /// FIX011.4 ②：`ERROR_ACCESS_DENIED(5)`（对象存在但 DACL 打不开）⇒ 已有实例。
+    /// 纯分类直测：`(0, 5)` 在旧实现落 `Failed`（放行双开），新实现必须判 `Second`。
+    #[test]
+    fn classify_access_denied_is_second() {
+        assert_eq!(classify_create(0, ERROR_ACCESS_DENIED), MutexClass::Second);
+        assert_eq!(
+            classify_create(0, 2),
+            MutexClass::Failed,
+            "其它 NULL 失败仍放行"
+        );
+        assert_eq!(
+            classify_create(42, ERROR_ALREADY_EXISTS),
+            MutexClass::Second
+        );
+        assert_eq!(classify_create(42, 0), MutexClass::First);
+    }
 }

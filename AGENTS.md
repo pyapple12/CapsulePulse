@@ -6,16 +6,16 @@
 
 ## 技术栈
 
-| 组件     | 选型                                                                                                                                                                                                                          |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 框架     | Tauri 2（Rust 后端 + 系统 WebView）                                                                                                                                                                                           |
-| 前端 UI  | Vue 3 + TypeScript + Vite（只做展示，业务零含量）                                                                                                                                                                             |
-| 核心逻辑 | 纯 Rust（状态机/统计/持久化/提醒调度，cargo test 直测）                                                                                                                                                                       |
-| 存储     | rusqlite（SQLite，`data/pulse.db`，双落址见目录规划）                                                                                                                                                                         |
-| 玻璃效果 | CT 分态纱（PL021.4 照抄 CapsuleTODO：恒纯 alpha 透明窗 + 前端 ::before 纱层失焦 30%/聚焦 0%，双主题三态令牌锁暗；DWM 背板退役，仅留 Win11 窗口框架整定（激活描边隐藏 + 系统圆角，投影已关）；macOS/Linux 天然同构，仅需验证） |
-| 通知提醒 | tauri-plugin-notification + 前端 `<audio>` 提示音                                                                                                                                                                             |
-| 常驻     | Tauri 内置 tray API + 全局快捷键                                                                                                                                                                                              |
-| 测试     | Rust 侧 `cargo test`（核心逻辑直测）；前端 vitest + @vue/test-utils（jsdom，`ui/tests/`，`npm test`）                                                                                                                         |
+| 组件     | 选型                                                                                                                                                                                                                                                                        |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 框架     | Tauri 2（Rust 后端 + 系统 WebView）                                                                                                                                                                                                                                         |
+| 前端 UI  | Vue 3 + TypeScript + Vite（只做展示，业务零含量）                                                                                                                                                                                                                           |
+| 核心逻辑 | 纯 Rust（状态机/统计/持久化/提醒调度，cargo test 直测）                                                                                                                                                                                                                     |
+| 存储     | rusqlite（SQLite，`data/pulse.db`，双落址见目录规划）                                                                                                                                                                                                                       |
+| 玻璃效果 | CT 分态纱（PL021.4 照抄 CapsuleTODO：恒纯 alpha 透明窗 + 前端 ::before 纱层失焦 30%/聚焦 0%，双主题三态令牌锁暗；**系统背板按"板开合 + 窗口聚焦"挂摘（PL029）**，平时纯透明；另留 Win11 窗口框架整定（激活描边隐藏 + 系统圆角，投影已关）；macOS/Linux 天然同构，仅需验证） |
+| 通知提醒 | tauri-plugin-notification + 前端 `<audio>` 提示音                                                                                                                                                                                                                           |
+| 常驻     | Tauri 内置 tray API + 全局快捷键                                                                                                                                                                                                                                            |
+| 测试     | Rust 侧 `cargo test`（核心逻辑直测）；前端 vitest + @vue/test-utils（jsdom，`ui/tests/`，`npm test`）                                                                                                                                                                       |
 
 ## 启动命令（规划）
 
@@ -35,7 +35,7 @@ npm run build          # 前端构建校验（含 vue-tsc；产物 dist/ 内嵌�
 - **存储与落库时机**（PL027 重做，2026-10-13）：**`events` 单表为唯一事实源**（`clock_in`/`clock_out`/`auto_clock_out`/`segment_start`/`segment_end`/`overtime`/`session_reset`/`crash_clock_out`，只追加）+ **`runtime` 运行态缓存**（当前态 + 最后心跳；除心跳外均可由流水重建）+ **`days` 按天汇总**（已封口数据日，加速层、可随时重建）；会话落库时机 = **暂停时 + 在岗每分钟心跳 + 启动对账（崩溃 / 正常退出皆走：判据只看停机时长）**（停机 ≤10 分钟无缝续、>10 分钟按最后心跳补下班）——旧"崩溃最多丢当前段"的表述随 `workdays`/`sessions` 两表一并退役
 - **工作日/打卡单一口径**（PL005 立、PL027 收敛）：**今日/本周/累计与三值/图谱全部走同一套单日归约**（`day_summary_inner`：流水 → 在岗窗口 → 工作/休息块），不再有"sessions 自然日口径 vs workdays 打卡口径"两套并存；数据日 = 上班打卡日（跨零点不切分）；"当前班"由最后一个 gap 之后的第一块起点推得
 - **提醒调度**（计划书 §2.3）：阈值可配置（默认 50 分钟，设置界面修改、持久化）；tauri_plugin_notification 系统通知 + 前端 `<audio>` 提示音；通知与声音降级互不依赖
-- **玻璃效果三端**（计划书 §2.4；PL021.4 CT 化定案）：恒纯 alpha 透明窗（tauri.conf transparent）+ 前端 CT 分态纱（::before 纱层失焦 30%/聚焦 0% 桌面直透，双主题三态令牌锁暗）——纯 CSS 实现**三端天然同构**，无 OS 材质依赖（原 DWM/vibrancy/blur 三分支随换血退役）；Rust 侧仅两件：转发 window-focus 焦点态 + setup 一次性隐藏 Win11 激活描边（`glass_backdrop.rs`，`DWMWA_BORDER_COLOR = NONE`——聚焦态 DWM 给活动窗口画一圈系统强调色描边，透明窗上表现为"窗口外面一圈蓝框"，CSS 不可达）；浮板毛玻璃 = 板上 0.25 黑纱 + backdrop blur40（窗内采样有效）+ 被盖内容自雾化 blur4；macOS/Linux 适配项收敛为常规回归验证 [problems#1]
+- **玻璃效果三端**（计划书 §2.4；PL021.4 CT 化定案）：恒纯 alpha 透明窗（tauri.conf transparent）+ 前端 CT 分态纱（::before 纱层失焦 30%/聚焦 0% 桌面直透，双主题三态令牌锁暗）——纯 CSS 实现**三端天然同构**，**平时无 OS 材质依赖**；**系统背板按"板开合 + 窗口聚焦"挂摘（PL029）**（`glass_backdrop::set_backdrop`，经 `commands/window.rs` 的 `set_board_backdrop`）；Rust 侧另做窗口框架整定：转发 window-focus 焦点态 + setup 一次性隐藏 Win11 激活描边（`glass_backdrop.rs`，`DWMWA_BORDER_COLOR = NONE`——聚焦态 DWM 给活动窗口画一圈系统强调色描边，透明窗上表现为"窗口外面一圈蓝框"，CSS 不可达）；浮板毛玻璃 = 板上 0.25 黑纱 + backdrop blur40（窗内采样有效）+ 被盖内容自雾化 blur4；macOS/Linux 适配项收敛为常规回归验证 [problems#1]
 - **常驻形态**：托盘/菜单栏常驻、关闭最小化到托盘、全局快捷键唤起、后台持续计时
 - **运行时数据**：config.json 落 `configs/`、pulse.db 落 `data/`——dev=项目根、release=exe 同级（双落址，2026-09-10 热更新定案杜绝机器用户目录）；备份 = 直接拷 configs/ + data/（计划书 Phase 4）
 
@@ -184,43 +184,56 @@ y.problems.md     # 问题与远期改进备忘录（只增不删、编号递增
 - **版本递增**：`feat`/`fix`/`refactor`/`perf` 提交前先 bump 第四段 R（R+1）；前三段在 `Cargo.toml` 中推进时 R 回到 1；`docs`/`test`/`style`/`chore` 不强制
 - **type 全集**（conventional 风格）：`feat` 新功能 / `fix` 修复 / `refactor` 重构（行为不变）/ `perf` 性能 / `docs` 文档 / `test` 测试 / `style` 格式 / `build` 构建依赖 / `ci` CI / `chore` 杂项 / `revert` 回滚
 - **正文**（默认必写，仅 docs/style 微调可省）：`- ` 列表逐条"具体做了什么"，每条一个功能块、一行自然中文、≤ 100 字符；体例＝`主题：内容（细节；细节）`，同主题多细节用 `；` 分隔。样例：`- 计时状态机：Idle/Running/Paused 三态 + start/pause/resume/total 四操作（暂停继承累计、时间源可注入）`
+- **记账项不进正文**：版本推进（`core/Cargo.toml`、README 徽章、下载链接）与文档同步 / 归档（发布章节、计划与审计附录、任务清单）不单独成条、不写进提交正文；正文只写功能与修复本身，版本号由标题承载
+- **轮次禁令**：提交标题与正文严禁出现"第几轮""本轮""第 N 轮审计"等轮次描述；只写具体改动、范围与影响，不写轮次背景或过程叙事
 - **禁止项**：内部编号（PL001.1/FIX001.2 等任务编号）、验证/回归数字（如"全量回归 506 项通过"）、英文混排描述
 - **提交范围**：一个版本的所有连带改动一次提交（源码 + 配置 + 文档同步）
 - **GitHub 身份与远程**：远程 `git@takechance:pyapple12/CapsulePulse.git`（SSH 别名 `takechance` = pyapple12 账号，密钥 id_b_takechance，经 socks5 127.0.0.1:10808）；仓库级身份 `git config user.name pyapple12` + `user.email takechance_bao@188.com`（覆盖全局 YiYi 身份，与 CapsuleRetro 同款做法）
 - **流程**：每次提交前 AI 必须 `git status` + `git diff`（含 `--stat`）核对改动范围无误，再草拟完整 commit 内容（add 清单 + 标题 + 正文）交用户确认；用户审阅后自行执行 `git add`/`git commit`/`git push`（AI 不执行任何 git 写操作）
 
-## 发布注意事项（Release 流程，2026-10-16 定案）
+## 发布注意事项（Release 流程，2026-10-16 定案；2026-12-01 自动发版更新）
 
-> 目标：绿色单 exe 发版一条龙（改说明 → 建 exe → 打包 → GitHub Release），下次照此执行。**发布动作（建 tag / Release）由用户执行**。
+> 目标：绿色单 exe 发版一条龙。**默认走自动发版：推送 tag 后由 GitHub Actions 构建、压缩并创建 Release**；本机只负责代码、文档、commit 与 tag。`release/notes/` 下的标题与正文是发布输入，workflow 只消费、不生成文案。手工打包 / 上传仅作为 workflow 故障时的回退路径。
 
 ### 命名与口径
 
 - **tag 与 Release 标题 = 三段式** `CapsulePulse V<X.Y.Z> —— <主功能摘要>`（如 `CapsulePulse V0.2.0 —— 首个公开版本`）；**不用四段 R**（R 只进 commit 标题，见 Commit 提交规范）
 - **资产名** `CapsulePulse_v<X.Y.Z>_win_x64.zip`（zip 内 `capsule-pulse.exe` + `README.md`，根目录平铺，不带 `configs/`、`data/`）
 - **Release 正文与 `release/README.md` 均中英双语**：先**整段中文**、再**整段英文**（不逐段对照）
-- **Release 正文结构**：🚀 更新内容（✨ 新特性 / 🐛 修复 / 📝 说明）+ 对应英文段；**「修复」从 `git diff <上个 tag>..HEAD` 全量提取**、每条一句话
-- **README 双口径**（沿版本双轨）：**徽章 = 代码版本**（三段式，值随 `Cargo.toml` 即时推进；链接指向 `releases` 页）；下载链接 = 实际发布产物（**发版后才改**，提前改 = 指向不存在文件 404）
+- **发布输入（必须入库，放 `release/notes/`）**：`v<X.Y.Z>.title.txt`（单行 `CapsulePulse V<X.Y.Z> —— <摘要>`，**无 `#`、无句号**）+ `v<X.Y.Z>.md`（正文，**不得含 H1**，从 `## 🚀 更新内容` 开始；与 `release/README.md` 分工：notes 给 Release 页、README 随 zip 分发）
+- **Release 正文结构**：🚀 更新内容（✨ 新特性 / 🛠️ 优化 / 🐛 修复 / 📝 说明，空小节删掉）+ 对应英文段；**「修复」从 `git diff <上个 tag>..HEAD` 全量提取**、每条一句话
+- **README 双口径**（沿版本双轨）：**徽章 = 代码版本**（三段式，值随 `Cargo.toml` 即时推进；链接指向 `releases` 页）；**下载节链 `../../releases` + 正文写资产名**（发版后无需二次提交，也不会 404）
 - `release/README.md` = 随包使用说明（入库、版本化）；脚注版本号随发版更新
 
-### 发布流程（顺序）
+### 自动发版（主路径，tag 触发）
 
-1. **改说明文件**：`release/README.md`（补新功能 + 更新日志 + 脚注版本）、`README.md`（徽章 + 双语下载链接 + 功能亮点）
-2. **全量门禁**：`cargo fmt --check` / `clippy -D warnings` / `cargo test` / `cargo doc --no-deps` / `vue-tsc` + `vite build` / `prettier`
-3. **提交并推送**（一条提交带齐源码 + 配置 + 文档同步）
-4. **构建发布 exe**：`npm run tauri build -- --no-bundle`（`--no-bundle` 免安装器，只要绿色单 exe；`beforeBuildCommand` 自动重编前端）
-5. **拷 exe 入 `release/`**：`core/target/release/capsule-pulse.exe` → `release/capsule-pulse.exe`
-6. **打 zip**：`Compress-Archive -Path release/capsule-pulse.exe,release/README.md -DestinationPath release/CapsulePulse_v<X.Y.Z>_win_x64.zip -Force`（**直接用 `release/` 打包，不另建 staging**）
-7. **打 tag**：`git tag -a v<X.Y.Z> -m "CapsulePulse V<X.Y.Z>——<摘要>"` + `git push origin v<X.Y.Z>`（annotated）
-8. **建 GitHub Release**：挂 zip 资产，标题/正文按上面口径
-9. **发布自查**：Release 页标题 / 资产名 / 下载链接 404 核对；`README.md` 徽章与链接口径
+1. **改代码 + 测试**：功能 / 修复完成，相关测试通过。
+2. **推进版本**：`core/Cargo.toml` 三段版本改为目标版本；`core/Cargo.lock` 随 cargo 自动更新。
+3. **更新随包文档**：`release/README.md` 补版本脚注与中英更新日志；`README.md` 更新徽章与下载节资产名。
+4. **生成发布输入（必须入库）**：`release/notes/v<X.Y.Z>.title.txt` 与 `release/notes/v<X.Y.Z>.md`（写法见上「命名与口径」）。
+5. **全量门禁**：`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo test` / `cargo doc --no-deps` / `prettier --check` / `vue-tsc --noEmit` / `npm test` / `npm run build`。
+6. **提交并推送**：源码 + 版本 + 两份 README + notes 一次提交；`git push origin main`。
+7. **打 tag 并推送**：`git tag -a v<X.Y.Z> -m "CapsulePulse V<X.Y.Z> —— <摘要>"` + `git push origin v<X.Y.Z>`（annotated；**不要提前打**，tag 必须指向含 `release.yml` 与 notes 的提交）。
+8. **GitHub Actions 自动执行**（`.github/workflows/release.yml`）：tag 格式 → `Cargo.toml` 版本一致 → title / notes 存在与格式（标题单行且版本一致、正文无 H1）→ `npm ci` → `npm run tauri build -- --no-bundle` → 校验 exe `FileVersion` → 打包 zip + `.sha256.txt`（断言 zip 只有两个条目）→ `gh release create --verify-tag --title <title> --notes-file <notes>`（内置 `GITHUB_TOKEN`，`contents: write`）。
+9. **发布后核对**：Release 标题 / 正文 / 资产名 / 下载链接 404 / 徽章口径；关闭相关 issue（勾选验收项 + 追加 `## 完成记录`，**不发单独 comment**）。
+
+### 手工回退（仅 workflow 故障时）
+
+1. 版本 / 文档 / notes / 门禁 / commit / tag 同自动流程。
+2. 停运行实例（≥5 秒）→ `npm run tauri build -- --no-bundle`（`--no-bundle` 免安装器，只要绿色单 exe；`beforeBuildCommand` 自动重编前端）。
+3. 拷 `core/target/release/capsule-pulse.exe` → `release/capsule-pulse.exe`。
+4. `Compress-Archive -Path release/capsule-pulse.exe,release/README.md -DestinationPath release/CapsulePulse_v<X.Y.Z>_win_x64.zip -Force`（直接用 `release/` 打包，不另建 staging）。
+5. 用同一份 notes 发布：`gh release create v<X.Y.Z> <zip> [<sha256.txt>] --verify-tag --title <title> --notes-file <notes>`（或网页发布）。
 
 ### 注意点（坑）
 
-- **`release/*.exe`、`release/*.zip` 已 gitignore**（二进制不入库）；仅 `release/README.md` 入库
+- **`release/*.exe`、`release/*.zip` 已 gitignore**（二进制不入库）；**`release/notes/` 必须入库**（workflow 只读云端仓库，`.temp` 里的草稿不能当发布输入）；`release/*.sha256.txt` 属 workflow 产物，已一并忽略
+- **发布输入缺失即失败**：tag 推送时若 `release/notes/v<X.Y.Z>.title.txt` / `.md` 不存在或格式不符（标题多行、版本不一致、正文含 H1），workflow 在校验步直接报错，不会产出半成品 Release
 - **`--no-bundle` 必加**：默认会跑 Windows 安装器打包（NSIS/MSI），绿色单 exe 分发不需要
 - **构建前停运行实例**：exe 被占用时 cargo 无法覆盖产物（os error 5）
 - **tag 必须指向含最终文档的提交**：先提交文档再打 tag（tag 钉住发布点）
-- **gh 发布权限**：本机 `gh` 登录账号对 `pyapple12/CapsulePulse` 可能仅 READ ⇒ `gh release create` 会 403；Release 由用户手动发布，或先切到有写权限的账号 / `GH_TOKEN`
+- **gh 发布权限**：workflow 用内置 `GITHUB_TOKEN`（`permissions: contents: write`），**不需要个人 PAT**；本机 `gh` 只用于 issue / 手工兜底发布，可用共享盘令牌（`$env:GH_TOKEN`）覆盖本机默认只读账号
+- **自动发版不解决**：代码签名 / SmartScreen / 杀软误报；也不替代 live 验收——验收仍在打 tag 之前完成
 - **修复项全量**：Release 的「修复」从 `git diff` 逐条核对，不漏
 - **图标**：`core/icons/` 需五件套（`32x32.png` / `64x64.png` / `128x128.png` / `128x128@2x.png` / `icon.ico` / `icon.png`）并与 `tauri.conf.json` 的 `bundle.icon` 数组同步；`icon.png` 同时供通知署名 `IconUri`（`aumid.rs` 的 `include_bytes!` 编译期嵌入）⇒ **换图标后必须重新构建 exe**。**`icon.ico` 的目录首帧必须是"大帧"（≥48，现为 64×64）**：Tauri 只把首帧当窗口图标（`tauri-codegen` 的 `entries()[0]`）且只塞 `ICON_SMALL`、清空 `ICON_BIG`，首帧是小帧时任务栏/Alt+Tab 只能放大它 ⇒ 图标发糊；生成/改图标一律走 **`core/icons/mk-icons.ps1`**（**已入库**——原在 `.temp/` 内、按"临时文件不入库"纪律后来者找不到；其第 5 步会直读目录首帧断言，中间产物与预览图落 `.temp/`），别用会重排帧序的工具（PATCH013）
 - **通知署名**：绿色版靠 `aumid.rs` 首启写 HKCU 项署名（`SOFTWARE\Classes\AppUserModelId\<AUMID>`）；**AUMID 必须与 `tauri.conf.json` 的 `identifier` 一致**（通知插件同源取值，不一致则署名仍回退 PowerShell）
@@ -252,9 +265,13 @@ y.problems.md     # 问题与远期改进备忘录（只增不删、编号递增
 
 - **通知署名注册失败仅日志不阻断**（PATCH012 登记，2026-10-16）：场景——① 图标解出到 `data/aumid-icon.png` 失败（目录不可写 / 磁盘满）；② `RegCreateKeyExW` / `RegSetValueExW` 返回非零（组策略限制 / 注册表被锁）。降级行为——错误落诊断日志（`data/pulse.log`），**通知照常发送**但来源署名回退 "Windows PowerShell"（crate 内置回退），下次启动重试自愈。理由——署名是**观感层**（通知内容/时间/触发时机全不受影响），不得因装饰性注册把用户挡在应用外；与"窗口框架整定失败维持前态"同一条纪律。
 
-- **提醒评估与事件发送失败仅落档不阻断**（FIX007.1 登记，2026-10-17）：场景——后端提醒守候线程（100ms 热循环）评估失败（会话/设置/提醒锁中毒）或 `reminder-due` 事件发送失败（`emit` 出错，多见于退出收尾）；降级行为——**首次**落诊断日志（`data/pulse.log`，经 `warn_diag_once`）后静默，本拍不提醒、下一拍自动重试；理由——评估只读内存态（零查库）、事件失败仅影响**本次**提示，功能本体不押在单次发送或单次成功上（与"按键汇总失败仅落档"同一条纪律；热循环里每拍落档会刷爆日志，故必须"只记一次"）。
+- **提醒评估与事件发送失败仅落档不阻断**（FIX007.1 登记，2026-10-17）：场景——后端提醒守候线程（100ms 热循环）评估失败（会话/设置/提醒锁中毒）或 `reminder-due` 事件发送失败（`emit` 出错，多见于退出收尾）；降级行为——**首次**落诊断日志（`data/pulse.log`，经 `warn_diag_once`）后静默，本拍不提醒；**若事件发送失败，则等下一个重发点（默认 5 分钟）再试**（FIX011.11 订正：评估器在判定到期时即推进 `last_fired`，并非下一拍重试）；系统通知在事件之前发送、不受此影响。理由——评估只读内存态（零查库）、事件失败仅影响**本次**前端提示（通知主通道已达），功能本体不押在单次发送或单次成功上（与"按键汇总失败仅落档"同一条纪律；热循环里每拍落档会刷爆日志，故必须"只记一次"）。
 - **单实例唤起失败仅落档不阻断**（FIX007.7 登记，2026-10-17）：场景——第二实例向已有实例发"唤前"脉冲失败：① `OpenEventW` 取不到唤前事件句柄（首实例的唤前事件尚未建好 / 首实例已退出——**预期竞态，刻意不记**，记了每次快速双击都刷一条）；② `SetEvent` 返 0（句柄失效 / 权限）；③ 守候线程 `WaitForSingleObject(handle, INFINITE)` 返非 `WAIT_OBJECT_0`（`INFINITE` 不会超时 ⇒ 即 `WAIT_FAILED` 一类故障）。降级行为——本次不唤起主窗、窗口维持隐藏，②③ 经 `warn_diag_once` 落诊断日志（`data/pulse.log`，各只记一次：发信号路径每次双击都会跑、守候线程长期循环，每拍记会刷爆日志），下次双击自动重试自愈。理由——唤起是**体验便利层**（另有托盘图标可唤起），且唤前事件为自动复位事件（信号早到不丢），不得因便利层失败阻断第二实例的退出流程；与"窗口控制与位置记忆失败仅日志不阻断"同一条纪律。
+- **单实例闸门创建失败仅日志放行**（FIX011.4 登记，2026-12-03）：场景——`CreateMutexW` 返回 NULL 且错误码**不是** `ERROR_ACCESS_DENIED`（内存不足 / 权限异常等）——`ERROR_ACCESS_DENIED(5)` 已按"已有实例"处理（退出，防双开共享 `pulse.db`）；唤前事件 `CreateEventW` 失败同理。降级行为——错误落诊断日志（`data/pulse.log`，含 `GetLastError`），本次放行继续启动（可能双开），下次启动自动重试。理由——闸门是**便利层**（防误开第二实例），不得把用户挡在应用外；与"单实例唤起失败仅落档不阻断"同一条纪律。
 - **应用图标整定失败维持前态**（PATCH013 登记，2026-10-17）：场景——① 取不到主窗句柄（`window.hwnd()`）；② `LoadImageW` 从本模块 `RT_GROUP_ICON` 取不到图标（资源缺失 / `tauri-build` 组号变更）；③ `GetModuleHandleW` 失败。降级行为——错误落诊断日志（`data/pulse.log`），**窗口保持 Tauri 默认那张单帧图标**（首帧尺寸的那张，观感可能偏糊），其余功能照常。理由——窗口图标是**纯装饰层**（计时/打卡/统计/提醒/托盘全不受影响），不得因图标失败阻断启动；与"窗口框架整定失败维持前态"同一条纪律。
+- **启动归一化 / 恢复失败仅落档不阻断**（FIX011.9 登记，2026-12-03）：场景——启动时 `normalize_dirty_data_inner`（脏数据归一化）或 `recover_on_startup`（启动对账）失败（存储锁中毒 / 查询失败等）；降级行为——错误落诊断日志（`data/pulse.log`），启动继续；归一化失败时脏数据暂时保留、恢复失败时按常规启动路径处理，**均在下次启动重试**；理由——两者都是启动期的一次性整理动作，不得把用户挡在应用外（与"启动迁移失败仅落档不阻断"同一条纪律）。
+- **自动下班武装失败仅落档 + 惰性重试**（FIX011.9 登记，2026-12-03）：场景——`arm_auto_out_on_start` 失败（设置 / 工作日 / 存储锁中毒等，含启动时与 `session_status` 的补武装）；降级行为——错误落诊断日志（热循环**只记一次**），`due_at` 保持缺失；**每 30 秒**由 `session_status` 尝试补武装一次（成功即起兜底线程）；补武装持续失败时本会话自动下班静默失效。理由——自动下班是**兜底层**（手动下班与到点确认框仍可用），不得因它把状态查询拖红（与"提醒评估失败仅落档"同一条纪律）。
+- **自动下班提示发送失败仅落档（槽保留补发）**（FIX011.10 登记，2026-12-03）：场景——`workday-auto-out` 事件 emit 失败（webview 未就绪 / 退出收尾）；降级行为——错误落诊断日志（只记一次），**通知槽保留**（`emitted = false`）由 `session_status` 每拍补发，前端挂载 / 聚焦 / 30s 亦会补拉（取即清）；理由——提示是**文案层**，下班数据已正确落库（与"提醒评估与事件发送失败仅落档"同一条纪律）。
 
 ## 素材与环境陷阱
 

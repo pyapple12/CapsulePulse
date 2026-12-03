@@ -40,7 +40,8 @@ watch(summary, async () => {
   await nextTick();
   // FIX010.12：内容键不变 ⇒ **整段早退**（连测量都省）。内容一样 ⇒ 量出的尺寸必然一样
   // ⇒ 不会出现"少测导致窗口偏窄、右缘被裁"（PATCH007.19 修过的那个坑）。
-  // 键在**成功取到测量**之后才记（元素缺失的 null 分支不记，下一拍自然重试）
+  // FIX011.14：键只在**尺寸下发成功**（或尺寸无需下发）之后才记；invoke 失败不记，同文本下一拍
+  // 自然重测重试（原实现先记键 ⇒ 一次 resize 失败后同文本永久早退）。
   const measureKey = `${summary.value?.single_line === true}|${cardEl.value?.textContent ?? ""}`;
   if (measureKey === lastMeasureKey) {
     return;
@@ -51,19 +52,20 @@ watch(summary, async () => {
   if (measured == null) {
     return;
   }
-  lastMeasureKey = measureKey;
   // 本窗语义留在本窗：单行宽按内容实测、多行传 `null`（后端固定 228）
   const singleLine = summary.value?.single_line === true;
   const width = singleLine ? snap4(measured.contentW + measured.chromeX) : null;
   const height = snap4(measured.contentH + measured.chromeY);
-  // FIX006.19b：尺寸与上次相同 ⇒ 不再打扰后端（失败时不记键，下一拍重试）
+  // FIX006.19b：尺寸与上次相同 ⇒ 不再打扰后端；测量本身成功 ⇒ 记键，避免每拍重测
   const sizeKey = `${width}|${height}`;
   if (sizeKey === lastSizeKey) {
+    lastMeasureKey = measureKey;
     return;
   }
   try {
     await invoke("tray_hover_resize", { width, height });
     lastSizeKey = sizeKey;
+    lastMeasureKey = measureKey;
   } catch (err) {
     console.error("悬浮窗尺寸调整失败", err);
   }

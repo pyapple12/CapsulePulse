@@ -184,7 +184,14 @@ function onWindowDown(e: MouseEvent): void {
     return;
   }
   markWindowDragStart(); // PATCH011：拖拽期间屏蔽焦点抖动（原生拖拽循环会成对抖 false/true）
-  void getCurrentWindow().startDragging();
+  // FIX011.20：启动失败必须收口——记日志并**立即解除拖拽标志**（否则要等 10s 安全阀才复位，
+  // 这段时间焦点抑制 / 背板判据都按"正在拖拽"走）
+  void getCurrentWindow()
+    .startDragging()
+    .catch((err) => {
+      clearWindowDragging();
+      console.error("窗口拖拽启动失败", err);
+    });
 }
 
 /** 标题单击收两板（PATCH009.8 用户定案）：板开着时点标题即收两板；**拖拽不触发** —— 阈值把手
@@ -234,6 +241,23 @@ async function refreshStats(): Promise<void> {
       actionError.value = STATS_FAIL_MSG;
     }
   }
+}
+
+/** 拉取未取走的自动下班提示（FIX011.10）：挂载 / 窗口聚焦 / 30s 兜底 / 实时事件后各拉一次；
+ * 后端槽 `take` 即清（实时事件到达时顺手清槽，避免重载旧事重弹）。 */
+function pullAutoOutNotice(): void {
+  invoke<number | null>("take_auto_out_notice")
+    .then((at) => {
+      if (at != null) {
+        autoOutAt.value = at;
+        autoOutVisible.value = true;
+      }
+    })
+    .catch((err) => {
+      // FIX011.21：30s 补拉失败也要可见（同文案不重起 10s 计时 ⇒ 最多闪一次，不刷屏）
+      actionError.value = "自动下班提示拉取失败";
+      console.error("take_auto_out_notice 调用失败", err);
+    });
 }
 
 /** 拉取提醒设置 */
@@ -630,7 +654,11 @@ async function onAutoOutOvertime(): Promise<void> {
 onMounted(() => {
   void refreshStats();
   void refreshSettings();
-  statsTimer = window.setInterval(() => void refreshStats(), STATS_TICK_MS);
+  statsTimer = window.setInterval(() => {
+    void refreshStats();
+    // FIX011.10：低频补拉未送达的自动下班提示（take 语义 = 取到即清）
+    pullAutoOutNotice();
+  }, STATS_TICK_MS);
   window.addEventListener("mousedown", onWindowDown);
   // 标题粒子视觉件（reduced-motion 或缺件时内部返回 undefined，静态文字兜底）
   if (winEl.value != null) {
@@ -655,6 +683,8 @@ onMounted(() => {
     if (event.payload) {
       void refreshStats();
       statsRefreshKey.value++;
+      // FIX011.10：重新获焦时补拉一次自动下班提示（窗口隐藏期间 emit 可能被丢）
+      pullAutoOutNotice();
     }
   })
     .then((un) => {
@@ -702,17 +732,14 @@ onMounted(() => {
         recoveryNotice.value = notice.closed_at;
       }
     })
-    .catch((err) => console.error("take_recovery_notice 调用失败", err));
-  // PATCH005.13 启动期"自动下班"补拉：后端在 webview 装载完成前 emit 的事件会被丢
+    .catch((err) => {
+      // FIX011.21：release 无控制台 ⇒ 失败必须可见（状态本身已由后端落库，这里只影响提示条）
+      actionError.value = "恢复提示加载失败";
+      console.error("take_recovery_notice 调用失败", err);
+    });
+  // PATCH005.13 / FIX011.10 启动期"自动下班"补拉：后端在 webview 装载完成前 emit 的事件会被丢
   // （如"停机期间到期"的重开）⇒ 挂载时补拉一次（同 PL027.8 的"存槽 + 挂载拉取"范式）
-  invoke<number | null>("take_auto_out_notice")
-    .then((at) => {
-      if (at != null) {
-        autoOutAt.value = at;
-        autoOutVisible.value = true;
-      }
-    })
-    .catch((err) => console.error("take_auto_out_notice 调用失败", err));
+  pullAutoOutNotice();
   // workday-auto-out：payload = 回填下班时刻（上班 + N），文案条告知 + 界面即刷；
   // 自隐改由文案条浮层统一管理（PATCH005.11：5s + 任意点击，见 watch / hideAllBanners）
   listen<number>("workday-auto-out", (event) => {
@@ -720,13 +747,19 @@ onMounted(() => {
     autoOutVisible.value = true;
     // 后端已执行（tick 或兜底线程）→ 待决确认框随之关闭（PL025.8）
     closeAutoOutPending();
+    // FIX011.10：事件已送达 ⇒ 顺手清槽（否则重载后会把旧事件当新提示重弹）
+    pullAutoOutNotice();
     void refreshStats();
     statsRefreshKey.value++;
   })
     .then((un) => {
       unlistenAutoOut = un;
     })
-    .catch((err) => console.error("workday-auto-out 监听注册失败", err));
+    .catch((err) => {
+      // FIX011.21：与 reminder-due 同款——监听失败必须可见（release 无控制台）
+      actionError.value = "自动下班提示监听失败";
+      console.error("workday-auto-out 监听注册失败", err);
+    });
   // PL025.8 workday-auto-out-pending：payload = 到点时刻——弹确认框（倒计时 + 下班/加班）；
   // 后端同时已把窗口拉到前台（show/unminimize/set_focus），前端只管展示与选择
   listen<number>("workday-auto-out-pending", (event) => {
