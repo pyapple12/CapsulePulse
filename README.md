@@ -122,7 +122,7 @@ CapsulePulse/
 ### 🗺️ 路线图
 
 - ✅ Phase 0–5 —— 玻璃计时闭环 → 存储统计 → 提醒设置 → 托盘常驻与全局快捷键 → 工作日/打卡模型与统计视图 → UI 与材质迭代（`design/` 原型 → APP 化映射 → 托盘悬浮卡 / 自绘菜单 / 快捷键自定义 / 贴边置顶 / 沙漏与提醒统一 / 按需毛玻璃背板）
-- ⏳ Phase 6 —— 打包分发（绿色版 zip / 安装包）
+- ✅ Phase 6 —— 打包分发（绿色版 zip + GitHub Releases 自动发版；自动更新不做）
 - ⏳ Phase 7 —— macOS / Linux 三端适配
 
 ### 📄 许可
@@ -240,7 +240,7 @@ CapsulePulse/
 ### 🗺️ Roadmap
 
 - ✅ Phase 0–5 — glass timer loop → storage & stats → reminder settings → tray & global hotkeys → workday/clock-in model & stats board → UI and material iterations (`design/` prototype → APP mapping; then tray hover card, custom tray menu, custom hotkeys, snap & always-on-top, hourglass–reminder unification, on-demand frosted backdrop)
-- ⏳ Phase 6 — packaging & distribution (portable zip / installer)
+- ✅ Phase 6 — packaging & distribution (portable zip + GitHub Releases automation; no auto-update)
 - ⏳ Phase 7 — macOS / Linux adaptors
 
 ### 📄 License

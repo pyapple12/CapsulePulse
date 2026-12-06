@@ -237,6 +237,7 @@ y.problems.md     # 问题与远期改进备忘录（只增不删、编号递增
 - **修复项全量**：Release 的「修复」从 `git diff` 逐条核对，不漏
 - **图标**：`core/icons/` 需五件套（`32x32.png` / `64x64.png` / `128x128.png` / `128x128@2x.png` / `icon.ico` / `icon.png`）并与 `tauri.conf.json` 的 `bundle.icon` 数组同步；`icon.png` 同时供通知署名 `IconUri`（`aumid.rs` 的 `include_bytes!` 编译期嵌入）⇒ **换图标后必须重新构建 exe**。**`icon.ico` 的目录首帧必须是"大帧"（≥48，现为 64×64）**：Tauri 只把首帧当窗口图标（`tauri-codegen` 的 `entries()[0]`）且只塞 `ICON_SMALL`、清空 `ICON_BIG`，首帧是小帧时任务栏/Alt+Tab 只能放大它 ⇒ 图标发糊；生成/改图标一律走 **`core/icons/mk-icons.ps1`**（**已入库**——原在 `.temp/` 内、按"临时文件不入库"纪律后来者找不到；其第 5 步会直读目录首帧断言，中间产物与预览图落 `.temp/`），别用会重排帧序的工具（PATCH013）
 - **通知署名**：绿色版靠 `aumid.rs` 首启写 HKCU 项署名（`SOFTWARE\Classes\AppUserModelId\<AUMID>`）；**AUMID 必须与 `tauri.conf.json` 的 `identifier` 一致**（通知插件同源取值，不一致则署名仍回退 PowerShell）
+- **不做自动更新**（2026-12-06 用户定案）：本项目按绿色单 exe + zip 分发；Tauri 内置更新器的 Windows 更新包是 NSIS/MSI 安装器，与分发形态冲突，手动换 zip 成本更低——后续提案不再重提
 
 ## 错误策略
 

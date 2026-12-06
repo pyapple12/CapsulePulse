@@ -31,7 +31,7 @@
    - 触发条件：Windows 版到达"成熟"（功能闭环 + 打包分发跑通，约对应计划书 Phase 4/5）后立项跨平台适配，按计划书 §2.4 分支逻辑逐端实测
    - 玻璃判定书（PL001.7）只对 Windows Acrylic 出结论，macOS/Linux 不在判定范围；PL001 期间所有玻璃相关改动须注明"仅 Windows 实机验证"（AGENTS.md 素材与环境陷阱同款约束）
 
-2. **dev exe 系统通知署名为 PowerShell**（2026-09-09 记录，随打包自然解决）：
+2. **dev exe 系统通知署名为 PowerShell**（2026-09-09 记录；2026-12-06 销项）：
 
    当前问题：PL003 实测系统通知 toast 的来源显示为"Windows PowerShell"而非 CapsulePulse。根因（源码级实锤）：tauri-winrt-notification 0.7.3 经 `CreateToastNotifierWithId(AUMID)` 发送，未安装的裸 exe 无 AUMID 注册时按 crate 官方设计回退 `POWERSHELL_APP_ID`（注释原文"the toast will erroneously report its origin as powershell"）——Tauri 未打包应用的已知限制，非本项目 bug；不影响提醒功能本体（通知内容/时间正确）。
 
@@ -39,6 +39,10 @@
 
    - 正解 = Phase 5 打包安装器（NSIS/MSI）：bundler 自动注册开始菜单快捷方式 + AUMID + 应用图标，toast 即署名 CapsulePulse 并带正式图标
    - 不提前 hack：手工注册快捷方式 + AppUserModelID 属性可让 dev exe 署名正确，但属机器级一次性配置不入库，打包后仍要安装器重新注册（重复劳动，2026-09-09 用户拍板接受 dev 期偏差）
+
+   **现状（2026-12-06）**：PATCH012（2026-10-16）已落地**绿色单 exe 的 AUMID 自注册**（`core/src/aumid.rs` 首启解出图标到 `data/` + 写 HKCU 三项），通知署名不再依赖安装器。
+
+   **销项（2026-12-06）**：用户确认通知署名已显示 CapsulePulse，本条闭环。
 
 3. **paths 落址的地标校验与进程内缓存（借鉴评估，暂缓）**（2026-09-10 记录，待触发）：
 
@@ -56,6 +60,8 @@
    暂缓理由：真实场景阈值 1h 起步，到点恰逢启动毫秒窗口的概率可忽略；状态与账目（db 回填）永远正确，仅文案条一次性提示可能缺失，代价可接受（KISS，不为零概率场景加启动缓冲/补发逻辑）。
 
    未来方案（按触发条件择一）：① 启动恢复在岗且已达回填时刻时，lib.rs setup 直接发一次 workday-auto-out 事件（前端 mount 后 listen 必收……仍受同一注册时序约束，需配合前端首帧拉取 day 判定兜底）；② 前端 refreshDuty 发现"库行已关但本会话未见文案"的补显逻辑——需 Rust 暴露最近一次自动下班时刻，复杂度不成比例。
+
+   **销项（2026-12-06）**：FIX011.10 改为**存槽 + 补发**——`deliver_auto_out` 先写 `AutoOutNotice`（`emitted=false`）再 emit，失败由 `session_status` 每拍补发；`take_auto_out_notice` 取即清且不看 `emitted`，前端挂载 / 窗口聚焦 / 30s 定时各拉一次。启动毫秒窗口内即使事件丢失，槽仍保留、随后被拉取显示 ⇒ 文案不再丢。
 
 5. **实机运行期锁中毒（已查明：测试污染真实诊断日志，非实机缺陷——2026-10-11 销项）**（2026-09-13 记录；2026-10-11 根因查清）：
 

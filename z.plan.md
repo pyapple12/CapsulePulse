@@ -7,6 +7,7 @@
 
 ### PL 正式方案
 
+- **PL030 多语言（zh-CN / en-US）与语言设置**（2026-12-06 立项；用户定案中文 + English、跟随系统 + 设置手动覆盖、覆盖界面 / 托盘菜单 / 悬浮卡 / 提醒通知；并入 v0.2.2；零新依赖自建 typed 字典）→ 附录 PL030
 - **PL029 板开合驱动的系统背板 + 失焦自动收板**（2026-10-16 立项并当日收口，V0.1.6.1；板开 && 聚焦才挂 DWM 亚克力、收板 / 失焦**立即摘**（失焦必须主动摘，防 DWM 灰板）；挂摘时机 = 开板动画结束前 200ms / 收板动画开始后 200ms / 失焦立即；**失焦持续 15s 自动收两板**；容错白名单「系统背板切换失败仅日志不阻断」）→ 附录 PL029
 - **PL028 托盘悬浮概览 + 快捷键自定义 + 贴边 / 置顶 + 确认框取消**（2026-10-15 立项并收口，V0.1.5.1；hover 概览悬浮窗（四状态 DTO + 几何归 Rust）+ 全局快捷键自定义（`hotkey.rs` 纯函数解析归一 + 录键 UI + 冲突回滚旧键）+ 贴边吸附（`snap.rs` 纯函数 + `Moved` 松手判定）+ 窗口置顶 + 打卡确认框「取消」缺陷修复（Vue Boolean prop 缺省铸造））→ 附录 PL028
 - **PL027 存储模型重做（events 单表 + 运行态缓存 + 按天汇总）与崩溃恢复**（2026-10-13 立项并当日收口，V0.1.4.1；存储从三表收敛为 **events 唯一事实源**（打卡/下班/段起止/重置标记/崩溃补下班只追加）+ `runtime` 运行态缓存（含最后心跳）+ `days` 按天汇总（加速、可重建）；一次性迁移（备份→校验→删旧两表→回填→对账→`model_version=2`，真实库已实测）；**崩溃恢复三分支**（停机 ≤10 分钟无缝续（停机计入工作、零流水写入）、>10 分钟按最后心跳补下班、无事）+ 心跳落盘（60 秒 + 动作即刻）+ 脏数据归一化（嵌套打卡收敛）+ 前端恢复提示条 + 墙钟可注入；纯前端零改动（IPC 结构不变））→ 附录 PL027
@@ -81,7 +82,7 @@
 
 ## 二、待完成
 
-（后续：Phase 6 打包分发 → Phase 7 三端适配，见计划书 §6/§7，未立项；远期与遗留项见 `y.problems.md`——**开放**：#1 macOS/Linux 适配、#2 通知署名（**发版后实测，如有问题下版修**）、#3 paths 地标校验与缓存、#4 自动下班文案条启动竞态、#6 周卡 delta 与周起始日可配置、#10 步进器内环暗值、#11 浅色主题整体复核、#12 主题三态持久化、#13 打卡 / 下班确认流动效（增卖点）；**已销项**：#5（锁中毒误报）、#7（电池口径）、#8（端头节点 / 底轨）、#9（跨零点视图）。另：设置板"基准切换（平均/前日）"待讨论）
+（当前在办：**PL030 多语言（zh-CN / en-US）**（见附录 PL030，并入 v0.2.2）；后续：Phase 7 三端适配（见计划书 §7，未立项）；远期与遗留项见 `y.problems.md`——**开放**：#1 macOS/Linux 适配、#3 paths 地标校验与缓存、#6 周卡 delta 与周起始日可配置、#10 步进器内环暗值、#11 浅色主题整体复核、#12 主题三态持久化、#13 打卡 / 下班确认流动效（增卖点）、#14 macOS/Linux 单实例判重缺失、#15 首日 / 首周统计均线与尺度失真、#16 短块吸附（分钟级 blip 并入同类块，方案已出待排期）；**已销项**：#2（通知署名——PATCH012 AUMID 自注册，2026-12-06 用户确认已显示 CapsulePulse）、#4（自动下班文案条启动竞态——FIX011.10 存槽 + 挂载 / 聚焦 / 30s 补拉覆盖，2026-12-06 关）、#5（锁中毒误报）、#7（电池口径）、#8（端头节点 / 底轨）、#9（跨零点视图）。另：设置板"基准切换（平均/前日）"待讨论）
 
 ## 三、主题规划
 
@@ -1426,3 +1427,32 @@
 - **生产路径零 `unwrap/expect`**（Tauri 集成面）、SQL 全参数化、`tauri.conf.json` 正确省略 version。
 - **新自动化质量高**：`release.yml` 版本/标题/正文三重校验 + zip 条目断言 + SHA256；`linux-check` 的 Windows-only 空桩静态覆盖完整。
 - 本轮门禁实跑全绿：`cargo fmt/clippy/test(223)/doc` + `npm test(14)` + `npm run build` + `prettier`。
+
+## 附录 PL030：多语言（zh-CN / en-US）与语言设置（2026-12-06 立项）
+
+> 状态：📌 待实施（并入 v0.2.2；tag 等本附录收口后再打）。**来源**：用户 2026-12-06 定案「接下来做多语言」；方向经表单确认：中文 + English、跟随系统 + 设置手动覆盖、覆盖界面 / 托盘菜单 / 悬浮卡 / 提醒通知。**红线**：零新依赖（自建 typed 字典，不引 vue-i18n）；不改业务逻辑 / 数据口径 / IPC 结构（仅 settings 增字段）；默认行为不变（旧 config 缺字段回退 system，中文用户开箱仍中文）；只翻用户可见文案，日志 / 注释 / 诊断 / README 不碰。
+
+### 一、设计与落点
+
+1. **设置模型**（`core/src/settings.rs`）：`ReminderSettings` 增 `language: String`（`#[serde(default = "default_language")]`，默认 `"system"`）；合法值 `system` / `zh-CN` / `en-US`，`validate()` 校验（新增 `SettingsError::InvalidLanguage { got: String }`）；`Default` 同步。`ui/types.ts` 增 `LanguageMode` 与 `ReminderSettings.language`；`ui/src/dev/mock-invoke.ts` 的 `get_settings` 默认值补 `language: "system"`。
+2. **语言解析单一来源**（`core/src/locale.rs` 新）：`Locale` 枚举（`ZhCn` / `EnUs`，`as_tag()` 返回 BCP-47）；`resolve(mode: &str) -> Locale`——显式值直取；`system` 在 Windows 走 `GetUserDefaultUILanguage`（kernel32 FFI，零新依赖；`LANGID & 0x3FF == 0x04` ⇒ 中文），非 Windows 读 `LANG` / `LC_ALL` 前缀 `zh`，兜底 `EnUs`。新增 Tauri 命令 `effective_language(mode: String) -> Result<String, CommandError>`（`commands/reminder.rs`），前端不自己猜 `navigator.language`；`lib.rs` 的 `generate_handler!` 注册。
+3. **提醒文案双语**（`core/src/commands/reminder.rs`）：`reminder_text(locale: Locale, refire: bool, threshold_min: u32) -> String`；`deliver_reminder` 读 `settings.language` → `locale::resolve` → 文案（系统通知与 `reminder-due` payload 同源）；两语种逐字断言。
+4. **广播**（`commands/reminder.rs` + `lib.rs`）：`set_settings` 保存成功后 `emit_language_changed`（照 `emit_prefs_changed`：读设置 → `app.emit("language-changed", tag)`；锁中毒只落档跳过）；主窗 / 托盘菜单 / 悬浮卡监听后调 `setLanguageMode`。
+5. **前端字典**（`ui/src/i18n.ts` 新）：`Locale` / `LanguageMode` 类型；`zhCN` 为 key 事实源（`as const`），`enUS: Record<keyof typeof zhCN, string>`（缺 key 编译报错）；`t(key, params?)` 支持 `{name}` 插值；`locale` ref + `applyLocale()` 写 `document.documentElement.lang`；`setLanguageMode(mode)` 调 `effective_language`；`initLanguage(mode)` 启动用。
+6. **文案迁移**：
+   - 主窗：`ui/App.vue`（顶栏、文案条、错误短句、恢复 / 自动下班提示）、`ui/components/TimerCard.vue`（上班 / 下班、状态、今日）、`ui/components/StatsView.vue`（三值、图谱空态、周卡、明细、日期标签、星期、「今」、错误）、`ui/components/SettingsPanel.vue`（七行 + 语言行）、`ui/components/ConfirmModal.vue`（标题 / 正文 / 按钮）。
+   - 独立窗：`ui/src/components/TrayMenu.vue`（五项）、`TrayHover.vue`（四状态）——挂载先 `listen("language-changed")` 再 `get_settings` → `initLanguage`（照 PATCH007.5 先 listen 后取值纪律）。
+   - `StatsView`：`WEEKDAY_CN`、`WEEKDAY_SINGLE`、`dayState()` 文案、`todayMmdd` 的「今」改 `t("weekCard.today")`（en = `Now`，实机调宽度）；日期标签按 locale 格式化（zh `M月D日`、en `MMM D`），数据口径不变。
+   - `index.html` 的 `lang="zh-CN"` 保留静态兜底，运行时由 `applyLocale` 覆写。
+7. **设置板语言行**（`ui/components/SettingsPanel.vue`）：新增一行「语言 / Language」三态分段（跟随系统 / 中文 / English）；变更 `emit("save", { ...props.settings, language })`；`App.vue` 保存成功后 `setLanguageMode(language)`；失败沿用板底红字（10s 自隐），语言回弹旧值。
+8. **测试**：Rust——settings 缺字段回退 / 非法值拒绝 / roundtrip；`locale::resolve` 显式两值 + system 不 panic；`reminder_text` 两语种。前端——`ui/tests/i18n.spec.ts`（zh/en key 集合相等、插值、`applyLocale` 写 `document.lang`）；组件用例：挂载 zh 断言中文、切 en 断言英文（主窗 + 托盘菜单 + 悬浮卡）；现有中文断言用例默认 zh，不改语义。
+9. **门禁**：`cargo fmt --check` / `clippy -D warnings` / `cargo test` / `cargo doc --no-deps` / `prettier --check` / `vue-tsc --noEmit` / `npm test` / `npm run build`。
+10. **live 验收**：设置里中 → 英 → 主窗 / 托盘菜单 / 悬浮卡即时变；重启保持；系统模式解析（不改系统设置，只看当前系统语言）；提醒通知英文文案；切回中文；英文宽度逐屏目测（300×400）。
+
+### 二、风险与取舍
+
+- 英文变宽：设置行 / 三态分段 / 三值卡 / 周卡标签可能挤压；逐屏目测，必要时短标签或字号微调。
+- 「今」：en 用 `Now` 可能偏宽，备选只保留高亮不写字（实机定）。
+- 颜文字保留，正文翻译。
+- 非 Windows 系统语言暂用 `LANG` 前缀兜底，Phase 7 再按平台补。
+- 不引 vue-i18n：2 语言 + 单人维护，typed 字典足够；将来多语言 / 翻译工具接入再评估。
