@@ -1,0 +1,5 @@
+# 统一行尾：所有文本文件检出为 LF（2026-12-06）
+# 背景：Windows 检出器默认 core.autocrlf=true，全新检出会写成 CRLF；而 Prettier 默认
+# endOfLine=lf ⇒ CI 的格式检查会把每个文件都判为不符。eol 属性优先于 core.autocrlf，
+# 二进制文件由 text=auto 自动识别，不做行尾转换。
+* text=auto eol=lf
