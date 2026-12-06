@@ -2,7 +2,7 @@
 
 玻璃质感的工作计时看板：上班/下班打卡开启一天，班内计时 = 工作、空隙 = 休息，下班出在岗/工作/休息三值与时间图谱；连续工作超阈值时声音 + 系统通知提醒休息，三端（Windows / macOS / Linux）通用。总体规划见 `CapsulePulse_plan.md`。
 
-> **状态行已废弃**（2026-10-16 用户定案：AGENTS 不再维护项目状态行）。进度看 `x.progress.md`、方案看 `z.plan.md`、遗留看 `y.problems.md`、分期看 `CapsulePulse_plan.md`。
+> **状态行已废弃**（2026-10-16 用户定案：AGENTS 不再维护项目状态行）。进度看 `x.progress.md`、方案看 `z.plan.md`、遗留看 `y.problems.md`、排期看 `m.milestone.md`、分期看 `CapsulePulse_plan.md`。
 
 ## 技术栈
 
@@ -87,6 +87,7 @@ assets/           # 提示音、图标
 .agents/skills/   # 项目自建 skill（audit-project / audit-report / progress-task）
 .temp/            # 临时脚本与文件（gitignore）；探针、验证记录放这里
 y.problems.md     # 问题与远期改进备忘录（只增不删、编号递增；任务清单以 [problems#N] 引用）
+m.milestone.md    # 版本里程碑与问题排期（y.problems 的版本归属）
 ```
 
 ## 任务清单纪律（x.progress.md，2026-09-10 定案）
