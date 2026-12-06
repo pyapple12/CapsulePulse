@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use super::workday::require_on_duty;
 use super::{lock, now_secs, poison, AppContext, CommandError};
+use crate::locale::Locale;
 use crate::session::{Clock, SessionState, TimerAction};
 use crate::workday::EventKind;
 
@@ -42,6 +43,8 @@ pub struct ReminderDecision {
     pub(super) refire: bool,
     /// 系统通知开关。
     pub(super) notify_enabled: bool,
+    /// 界面语言（PL030）：系统通知与 `reminder-due` 文案的语种，构造决策时从设置解析。
+    pub(super) language: Locale,
 }
 
 /// 落一个段末事件（PL027：段时长由流水配对推出，**不再写 sessions 行**；单事务写入）。

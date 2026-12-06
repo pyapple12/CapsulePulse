@@ -19,6 +19,15 @@ import type {
 } from "./types";
 // 展示格式化共享助手（FIX002.13 收敛）
 import { hhmm } from "./format";
+// 多语言（PL030）：文案字典 / 首帧语言 / 语言切换
+import {
+  applyLocale,
+  initLanguage,
+  setLanguageMode,
+  t,
+  type Locale,
+  type MessageKey,
+} from "./src/i18n";
 // 标题粒子化视觉件（design initTitleParticles 1:1，reduced-motion 内部退避静态文字）
 import { initTitleParticles } from "./src/title-particles";
 // 标题阈值拖拽把手（PATCH001.2，移植 CT useThresholdDrag：单击/双击不吞、按住才拖窗）
@@ -76,7 +85,7 @@ const ERROR_HIDE_MS = 10_000;
 
 /** 数据刷新失败的可见提示文案（FIX010.10 方案 A）：与"成功即清"的判据共用同一常量，
  * 避免两处字符串漂移 */
-const STATS_FAIL_MSG = "数据刷新失败，正在自动重试";
+const STATS_FAIL_KEY = "app.statsFail" as const;
 /** 连续失败计数 + "本轮已提示过"标记（FIX010.10）：`refreshStats` 是低频兜底口，
  * 失败**不得常驻提示**（PATCH010.5 口径）⇒ 同一轮故障只提示一次，成功即复位 */
 let statsFailCount = 0;
@@ -106,6 +115,7 @@ const windowFocused = ref(false);
 let unlistenFocus: (() => void) | undefined;
 // 窗口偏好同步解绑句柄（PL028.3：托盘右键菜单改偏好 → 设置面板开关回显）
 let unlistenPrefs: (() => void) | undefined;
+let unlistenLanguage: (() => void) | undefined;
 // 拖拽结束事件解绑句柄（FIX008.17：补上——原实现漏存句柄，该订阅无法退订）
 let unlistenDragEnd: (() => void) | undefined;
 
@@ -211,7 +221,7 @@ async function onTitleDblClick(): Promise<void> {
   try {
     await invoke("main_hide_to_tray");
   } catch (err) {
-    actionError.value = `缩回托盘失败：${String(err)}`;
+    actionError.value = t("app.hideToTrayFail");
     console.error("main_hide_to_tray 调用失败", err);
   }
 }
@@ -227,7 +237,7 @@ async function refreshStats(): Promise<void> {
     // FIX010.10：本轮恢复正常 ⇒ 复位失败计数，并撤掉刚才那条失败提示（自愈后不挂残留红字）
     statsFailCount = 0;
     statsFailWarned = false;
-    if (actionError.value === STATS_FAIL_MSG) {
+    if (actionError.value === t(STATS_FAIL_KEY)) {
       actionError.value = "";
     }
   } catch (err) {
@@ -238,7 +248,7 @@ async function refreshStats(): Promise<void> {
     statsFailCount += 1;
     if (statsFailCount >= 2 && !statsFailWarned) {
       statsFailWarned = true;
-      actionError.value = STATS_FAIL_MSG;
+      actionError.value = t(STATS_FAIL_KEY);
     }
   }
 }
@@ -255,7 +265,7 @@ function pullAutoOutNotice(): void {
     })
     .catch((err) => {
       // FIX011.21：30s 补拉失败也要可见（同文案不重起 10s 计时 ⇒ 最多闪一次，不刷屏）
-      actionError.value = "自动下班提示拉取失败";
+      actionError.value = t("app.autoOutPullFail");
       console.error("take_auto_out_notice 调用失败", err);
     });
 }
@@ -264,11 +274,12 @@ function pullAutoOutNotice(): void {
 async function refreshSettings(): Promise<void> {
   try {
     settings.value = await invoke<ReminderSettings>("get_settings");
+    void initLanguage(settings.value.language);
   } catch (err) {
     // FIX006.3（方案 C）：读取失败**主动可见报错**（不再静默）；前端也不再造 50/8 默认值，
     // 未就绪期间沙漏不画水位、电池不判加班区（TimerCard 见 undefined 即按"未知"处理）
     console.error("get_settings 调用失败", err);
-    actionError.value = "设置加载失败，请重启应用重试";
+    actionError.value = t("app.settingsLoadFail");
   }
 }
 
@@ -289,6 +300,10 @@ async function onSaveSettings(s: ReminderSettings): Promise<void> {
   try {
     await invoke("set_settings", { settings: s });
     settings.value = s;
+    void setLanguageMode(s.language).catch((err) => {
+      actionError.value = t("app.languageFail");
+      console.error("setLanguageMode 调用失败", err);
+    });
     clearSaveError();
   } catch (err) {
     // CommandError 经 IPC 序列化为文案字符串；PATCH010.4 起板底**只显固定文案**
@@ -297,7 +312,7 @@ async function onSaveSettings(s: ReminderSettings): Promise<void> {
     // `watch(() => props.error)` 不触发 ⇒ 控件"回弹"不发生（用户失败后又点了开关 ⇒ 残留假象）
     saveError.value = "";
     await nextTick();
-    saveError.value = "设置保存失败";
+    saveError.value = t("settings.saveFail");
     console.error("set_settings 调用失败", err);
     window.clearTimeout(saveErrorTimer);
     saveErrorTimer = window.setTimeout(clearSaveError, ERROR_HIDE_MS);
@@ -315,17 +330,19 @@ function clearSaveError(): void {
  * 分类靠**子串匹配**后端文案（`CommandError::Hotkey` / `Poisoned` / `HotkeyRegister` 的既有措辞）——
  * **后端改这几条文案时必须同步本表**，未命中一律落兜底「保存失败」（不会崩，只是标签变粗）。 */
 function hotkeyFailLabel(raw: string): string {
-  const table: Array<[string, string]> = [
-    ["热键组合为空", "热键组合为空"],
-    ["缺少修饰键", "缺少修饰键"],
-    ["缺少主键", "缺少主键"],
-    ["不支持的按键", "不支持的按键"],
-    ["重复的按键段", "重复的按键段"],
-    ["按键过多", "按键过多"],
-    ["锁已中毒", "设置锁已中毒"],
-    ["注册失败", "快捷键注册失败"],
+  // i18n-ignore-start：后端错误文案匹配串（非 UI 文案，勿翻译）
+  const table: Array<[string, MessageKey]> = [
+    ["热键组合为空", "hotkey.empty"],
+    ["缺少修饰键", "hotkey.noModifier"],
+    ["缺少主键", "hotkey.noMain"],
+    ["不支持的按键", "hotkey.unsupported"],
+    ["重复的按键段", "hotkey.duplicate"],
+    ["按键过多", "hotkey.tooMany"],
+    ["锁已中毒", "hotkey.poisoned"],
+    ["注册失败", "hotkey.registerFail"],
   ];
-  return table.find(([needle]) => raw.includes(needle))?.[1] ?? "保存失败";
+  // i18n-ignore-end
+  return t(table.find(([needle]) => raw.includes(needle))?.[1] ?? "hotkey.fallback");
 }
 
 /** 录键完成（PL028.2）：交后端校验 + 重注册（冲突/非法后端已回滚旧键并上抛 ⇒ 行内红字；
@@ -344,7 +361,7 @@ async function onSetHotkey(action: HotkeyAction, combo: string): Promise<void> {
   } catch (err) {
     hotkeyError.value = {
       action,
-      message: `快捷键保存失败：${hotkeyFailLabel(String(err))}`,
+      message: t("app.hotkeySaveFail", { label: hotkeyFailLabel(String(err)) }),
     };
     console.error("set_hotkey 调用失败", err);
     // 10s 后自动换回正常说明文字（用户定案）；开板 / 卸载亦清除
@@ -362,7 +379,7 @@ function clearHotkeyError(): void {
 /** ⚙ 开合设置板（与统计板互斥）：开板自齿轮中心飞出（flyBoard）；settings 未就绪时可见反馈不静默（FIX002.3） */
 function togglePanel(): void {
   if (settings.value == null) {
-    actionError.value = "设置加载失败，请重启应用重试";
+    actionError.value = t("app.settingsLoadFail");
     return;
   }
   panelVisible.value = !panelVisible.value;
@@ -566,7 +583,7 @@ async function onConfirmOk(): Promise<void> {
   try {
     await invoke(mode === "in" ? "clock_in" : "clock_out");
   } catch (err) {
-    actionError.value = `打卡失败：${String(err)}`;
+    actionError.value = t("app.clockInFail");
     console.error("打卡命令调用失败", err);
   }
   // 下班成功即清提醒条（FIX002.2：提醒触发后直接下班不再滞留）
@@ -626,7 +643,7 @@ async function onAutoOutClockOut(): Promise<void> {
   try {
     await invoke("clock_out");
   } catch (err) {
-    actionError.value = `下班失败：${String(err)}`;
+    actionError.value = t("app.clockOutFail");
     console.error("clock_out 调用失败", err);
   }
   closeAutoOutPending();
@@ -641,7 +658,7 @@ async function onAutoOutOvertime(): Promise<void> {
   try {
     await invoke("overtime");
   } catch (err) {
-    actionError.value = `加班失败：${String(err)}`;
+    actionError.value = t("app.overtimeFail");
     console.error("overtime 调用失败", err);
   }
   closeAutoOutPending();
@@ -710,6 +727,14 @@ onMounted(() => {
       unlistenPrefs = un;
     })
     .catch((err) => console.error("prefs-changed 监听注册失败", err));
+  // language-changed（PL030）：Rust 侧语言变化（system 守候 / 设置保存）广播已解析 tag
+  listen<string>("language-changed", (event) => {
+    applyLocale(event.payload as Locale);
+  })
+    .then((un) => {
+      unlistenLanguage = un;
+    })
+    .catch((err) => console.error("language-changed 监听注册失败", err));
   // reminder-due：Rust 侧评估触发（payload = 触发时的真实阈值分钟数，直显文案条）；注册失败必须可见
   listen<string>("reminder-due", (event) => {
     reminderText.value = event.payload;
@@ -721,7 +746,7 @@ onMounted(() => {
     })
     .catch((err) => {
       // 注册失败必须可见（FIX005.3：release 无控制台，ACL 静默拒是登记过的现实风险）
-      actionError.value = `提醒监听注册失败：${String(err)}`;
+      actionError.value = t("app.reminderListenFail");
       console.error("reminder-due 监听注册失败", err);
     });
   // PL027.8 启动对账提示（一次性；崩溃 / 正常退出皆走）：对账结果自后端取一次——仅"判下班"分支有值，弹文案条；
@@ -734,7 +759,7 @@ onMounted(() => {
     })
     .catch((err) => {
       // FIX011.21：release 无控制台 ⇒ 失败必须可见（状态本身已由后端落库，这里只影响提示条）
-      actionError.value = "恢复提示加载失败";
+      actionError.value = t("app.recoveryFail");
       console.error("take_recovery_notice 调用失败", err);
     });
   // PATCH005.13 / FIX011.10 启动期"自动下班"补拉：后端在 webview 装载完成前 emit 的事件会被丢
@@ -757,7 +782,7 @@ onMounted(() => {
     })
     .catch((err) => {
       // FIX011.21：与 reminder-due 同款——监听失败必须可见（release 无控制台）
-      actionError.value = "自动下班提示监听失败";
+      actionError.value = t("app.autoOutListenFail");
       console.error("workday-auto-out 监听注册失败", err);
     });
   // PL025.8 workday-auto-out-pending：payload = 到点时刻——弹确认框（倒计时 + 下班/加班）；
@@ -769,7 +794,7 @@ onMounted(() => {
       unlistenAutoOutPending = un;
     })
     .catch((err) => {
-      actionError.value = `自动下班提示监听注册失败：${String(err)}`;
+      actionError.value = t("app.autoOutListenRegisterFail");
       console.error("workday-auto-out-pending 监听注册失败", err);
     });
 });
@@ -796,6 +821,7 @@ onUnmounted(() => {
   unlistenAutoOutPending?.();
   unlistenFocus?.();
   unlistenPrefs?.();
+  unlistenLanguage?.();
   unlistenDragEnd?.();
   destroyTitleParticles?.();
   destroyThresholdDrag?.();
@@ -832,14 +858,12 @@ onUnmounted(() => {
                 <span class="dot"></span><span>{{ reminderText }}</span>
               </div>
               <div v-if="autoOutVisible" class="banner auto show">
-                <span class="dot"></span><span>已于 {{ hhmm(autoOutAt) }} 自动下班</span>
+                <span class="dot"></span
+                ><span>{{ t("app.autoOutBanner", { time: hhmm(autoOutAt) }) }}</span>
               </div>
               <div v-if="recoveryNotice != null" class="banner auto show">
                 <span class="dot"></span
-                ><span
-                  >上次未打卡下班就离开了，已按
-                  {{ hhmm(recoveryNotice) }} 结束工作记账；要继续请重新打卡</span
-                >
+                ><span>{{ t("app.recoveryBanner", { time: hhmm(recoveryNotice) }) }}</span>
               </div>
               <div v-if="actionError" class="banner error show" role="alert">
                 <span class="dot"></span><span>{{ actionError }}</span>
@@ -865,20 +889,20 @@ onUnmounted(() => {
       class="sideButton statsButton"
       :class="{ open: statsOpen }"
       type="button"
-      aria-label="统计"
+      :aria-label="t('app.stats')"
       @click="toggleStats"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M4 13h4v7H4zM10 8h4v12h-4zM16 4h4v16h-4z" />
       </svg>
-      <span class="tooltip">统计</span>
+      <span class="tooltip">{{ t("app.stats") }}</span>
     </button>
     <button
       ref="gearBtnEl"
       class="sideButton settingsButton"
       :class="{ open: panelVisible }"
       type="button"
-      aria-label="设置"
+      :aria-label="t('app.settings')"
       @click="togglePanel"
     >
       <svg viewBox="0 -960 960 960" aria-hidden="true">
@@ -886,15 +910,15 @@ onUnmounted(() => {
           d="m370-80-16-128q-13-5-24.5-12T307-235l-119 50L78-375l103-78q-1-7-1-13.5v-27q0-6.5 1-13.5L78-585l110-190 119 50q11-8 23-15t24-12l16-128h220l16 128q13 5 24.5 12t22.5 15l119-50 110 190-103 78q1 7 1 13.5v27q0 6.5-2 13.5l103 78-110 190-118-50q-11 8-23 15t-24 12L590-80H370Zm70-80h79l14-106q31-8 57.5-23.5T639-327l99 41 39-68-86-65q5-14 7-29.5t2-31.5q0-16-2-31.5t-7-29.5l86-65-39-68-99 42q-22-23-48.5-38.5T533-694l-13-106h-79l-14 106q-31 8-57.5 23.5T321-633l-99-41-39 68 86 64q-5 15-7 30t-2 32q0 16 2 31t7 30l-86 65 39 68 99-42q22 23 48.5 38.5T427-266l13 106Zm42-180q58 0 99-41t41-99q0-58-41-99t-99-41q-59 0-99.5 41T342-480q0 58 40.5 99t99.5 41Zm-2-140Z"
         />
       </svg>
-      <span class="tooltip">设置</span>
+      <span class="tooltip">{{ t("app.settings") }}</span>
     </button>
 
     <!-- 打卡双向确认框（design .overlay .sheet；DOM 序照抄：侧钮后、设置板前） -->
     <!-- PATCH012.5：标题居中 + 文案整定（用户定案） -->
     <ConfirmModal
       :open="confirmMode != null"
-      :title="confirmMode === 'in' ? '确认上班打卡' : '打卡下班喽！'"
-      :message="confirmMode === 'in' ? '(・∀・) EXCITED 上班啦！' : '＼(＾▽＾)／ YAY, Party!!!'"
+      :title="confirmMode === 'in' ? t('app.confirmInTitle') : t('app.confirmOutTitle')"
+      :message="confirmMode === 'in' ? t('app.confirmInMessage') : t('app.confirmOutMessage')"
       title-center
       @confirm="onConfirmOk"
       @cancel="onConfirmCancel"
@@ -905,11 +929,11 @@ onUnmounted(() => {
          不再兜 `settings` / 8 -->
     <ConfirmModal
       :open="autoOutDue != null"
-      title="即将自动下班"
-      :message="`今日在岗累计满 ${day?.budget_hours ?? 0} 小时，到点将自动下班。`"
-      :note="autoOutLeft > 0 ? `剩余 ${autoOutLeft} 秒` : '正在自动下班…'"
-      ok-text="下班"
-      cancel-text="加班"
+      :title="t('app.autoOutTitle')"
+      :message="t('app.autoOutMessage', { hours: day?.budget_hours ?? 0 })"
+      :note="autoOutLeft > 0 ? t('app.autoOutNote', { seconds: autoOutLeft }) : t('app.autoOutNow')"
+      :ok-text="t('app.clockOut')"
+      :cancel-text="t('app.overtime')"
       :cancel-visible="canOvertime"
       @confirm="onAutoOutClockOut"
       @cancel="onAutoOutOvertime"

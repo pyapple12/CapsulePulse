@@ -1,4 +1,13 @@
 /* 全局基础样式：透明窗口底色（平时纯透明、不依赖系统材质；系统背板仅在板开且窗口聚焦时按需挂摘） */
+html,
+body {
+  overflow: hidden;
+}
+/* 透明窗 + WebView2：滚动条右下角默认白块（body / 设置板滚动容器）——
+   固定窗不需要页面滚动，把角块透明化（PL030 目测修复） */
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
 body {
   margin: 0;
   background: transparent;

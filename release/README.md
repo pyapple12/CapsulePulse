@@ -33,7 +33,7 @@
 
 ### 设置板
 
-点右上角齿轮打开，七行即时生效：提醒阈值（步进器 / 可手打）、自动下班小时数（4–12，今日已打卡则整日锁定）、提醒通知（系统通知与提示音一行一开关）、窗口置顶、贴边吸附、显隐快捷键、状态快捷键（录制新组合，**最多 3 键**）。
+点右上角齿轮打开，八行即时生效：提醒阈值（步进器 / 可手打）、自动下班小时数（4–12，今日已打卡则整日锁定）、提醒通知（系统通知与提示音一行一开关）、窗口置顶、贴边吸附、显隐快捷键、状态快捷键（录制新组合，**最多 3 键**）、语言（跟随系统 / 中文 / English）。
 
 ### 托盘与快捷键
 
@@ -58,6 +58,16 @@ Windows 10 / 11（64 位）。玻璃观感依赖系统合成器：**平时窗口
 
 ## 更新日志
 
+### v0.2.2（多语言与修复合集）
+
+- 中英双语：界面 / 托盘菜单 / 悬浮卡 / 提醒通知统一切换，可跟随系统或设置里手动选择
+- 启动恢复：以流水对账运行态缓存，无未闭合打卡即清缓存，堵住幽灵在岗；无缝续失败回滚整机快照
+- 单实例：创建前清 last error、跨用户拒绝访问按已有实例处理
+- 自动下班：基准缺失每 30 秒有界补武装；提示发送失败保留槽位按拍补发
+- 表盘与统计：空态清在岗蓝条、周卡尺度入签名、切日失败清旧数据、周卡标签取后端 weekday
+- 多语言排版：英文文案按场景预算精简；设置板八行固定布局，去掉多余滚动条
+- 发布链：tag 触发自动构建与 Release；CI 增加行尾统一与 Linux 编译门禁
+
 ### v0.2.1（表盘分圈修复）
 
 - 修复跨零点班表盘的圈号归属：次日 00:00 之后开始的工作 / 休息段，现在画在**内内圈（24–36）**，不再落回外圈（00–12）
@@ -81,7 +91,7 @@ Windows 10 / 11（64 位）。玻璃观感依赖系统合成器：**平时窗口
 
 ---
 
-CapsulePulse V0.2.1 · 仅用于学习与交流
+CapsulePulse V0.2.2 · 仅用于学习与交流
 
 ---
 
@@ -120,7 +130,7 @@ Open with the chart button (top-left): **timeline graph** (one bar per shift, gr
 
 ### Settings board
 
-Open with the gear (top-right); seven rows apply instantly: reminder threshold (stepper or typed), auto clock-out hours (4–12; locked for the day once you clock in today), reminder notifications (system notification and chime on one switch), always on top, snap to edge, show/hide hotkey, state hotkey (record a new combo, **at most 3 keys**).
+Open with the gear (top-right); eight rows apply instantly: reminder threshold (stepper or typed), auto clock-out hours (4–12; locked for the day once you clock in today), reminder notifications (system notification and chime on one switch), always on top, snap to edge, show/hide hotkey, state hotkey (record a new combo, **at most 3 keys**), language (follow the system / 中文 / English).
 
 ### Tray and hotkeys
 
@@ -145,6 +155,16 @@ Windows 10 / 11 (64-bit). The glass look depends on the system compositor: the w
 
 ## Changelog
 
+### v0.2.2 (bilingual + fixes)
+
+- Chinese / English across the UI, tray menu, hover card and reminder notifications; follow the system or choose manually in settings
+- Startup recovery reconciles the runtime cache against the event log, so a closed shift cannot come back as a ghost; seamless-resume failure rolls back the full snapshot
+- Single-instance gate: clear last error before create, treat cross-user access-denied as an existing instance
+- Auto clock-out: bounded re-arm every 30 s when the deadline is missing; keep the notice slot and retry until delivered
+- Dial and stats: clear the duty layer on empty days, include the week scale in the signature, clear stale data when switching days, take the weekday from the backend
+- Language polish: tighter English copy with per-surface length budgets; the settings board keeps eight rows without a stray scrollbar
+- Release chain: tag-triggered build and Release; CI now enforces LF and a Linux compile gate
+
 ### v0.2.1 (dial ring fix)
 
 - Fixed ring assignment on the dial for shifts that cross midnight: work / rest segments that start after 00:00 now draw on the **innermost ring (24–36)** instead of falling back to the outer ring (00–12)
@@ -168,4 +188,4 @@ Windows 10 / 11 (64-bit). The glass look depends on the system compositor: the w
 
 ---
 
-CapsulePulse V0.2.1 · For learning and exchange only
+CapsulePulse V0.2.2 · For learning and exchange only

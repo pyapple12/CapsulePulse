@@ -34,9 +34,9 @@ pub enum HoverState {
 pub struct HoverSummary {
     /// 状态（前端据此决定渲染分支）
     pub state: HoverState,
-    /// 行①标签：`未在岗` / `本班` / `1st 加班` / `2nd 加班` / `暂下班`（**互斥**，无中间值；
-    /// FIX009.5 更正：原写"正班"，实现（`:100`）与前端、测试均为"本班"）
-    pub label: String,
+    /// 行①文案 key（PL030）：`hover.notClockedIn` / `hover.shift` / `hover.overtime1` /
+    /// `hover.overtime2` / `hover.paused`（**互斥**，无中间值；前端 `t()` 渲染）。
+    pub label_key: String,
     /// 行①剩余秒数（在岗 = 本班到点 − now；其余 `None` ⇒ 不渲染该值）
     pub remaining_secs: Option<i64>,
     /// 行②今日工作秒数
@@ -72,7 +72,7 @@ pub fn hover_summary(
         // 今天无打卡：只一行「未在岗」，行②③不渲染（行③取值仅占位）
         return HoverSummary {
             state: HoverState::Off,
-            label: "未在岗".to_string(),
+            label_key: "hover.notClockedIn".to_string(),
             remaining_secs: None,
             work_secs: day.work_secs,
             rest_secs: day.rest_secs,
@@ -81,9 +81,9 @@ pub fn hover_summary(
         };
     };
     let paused = day.duty_ended_at.is_some();
-    let (label, remaining_secs) = if paused {
+    let (label_key, remaining_secs) = if paused {
         // 暂下班：行①固定文案、行③冻结在阈值
-        ("暂下班".to_string(), None)
+        ("hover.paused".to_string(), None)
     } else {
         // 在岗：行① = 本班已过时长落在哪一段带（PATCH007.7 修正版）——**锚点 = 本班带长
         // `d0 = 基准 − 本班之前已用`**（A2.8：7h50m 后再打卡 ⇒ 到点 = 剩 10 分钟处）；
@@ -97,16 +97,16 @@ pub fn hover_summary(
         });
         let (band, band_end_offset) =
             shift_band(now_secs - b.clock_in_at, b.base_hours, b.used_before_secs);
-        let label = match band {
-            Band::Base => "本班",
-            Band::First => "1st 加班",
-            Band::Second => "2nd 加班",
+        let label_key = match band {
+            Band::Base => "hover.shift",
+            Band::First => "hover.overtime1",
+            Band::Second => "hover.overtime2",
         };
         let remaining = b
             .due_at
             .map(|due| due - now_secs)
             .unwrap_or_else(|| b.clock_in_at + band_end_offset - now_secs);
-        (label.to_string(), Some(remaining.max(0)))
+        (label_key.to_string(), Some(remaining.max(0)))
     };
     let until = if paused {
         config.threshold
@@ -119,7 +119,7 @@ pub fn hover_summary(
         } else {
             HoverState::OnDuty
         },
-        label,
+        label_key,
         remaining_secs,
         work_secs: day.work_secs,
         rest_secs: day.rest_secs,
@@ -397,7 +397,10 @@ mod tests {
             &config(),
             None,
         );
-        assert_eq!(s.label, "1st 加班", "已用 7h57m ⇒ 本班带只剩 3 分钟");
+        assert_eq!(
+            s.label_key, "hover.overtime1",
+            "已用 7h57m ⇒ 本班带只剩 3 分钟"
+        );
         assert_eq!(s.remaining_secs, Some(hours(4) + 180 - 35 * 60));
     }
 
@@ -418,7 +421,7 @@ mod tests {
             &config(),
             None,
         );
-        assert_eq!(s.label, "本班");
+        assert_eq!(s.label_key, "hover.shift");
         assert_eq!(
             s.remaining_secs,
             Some(hours(8) - 35 * 60),
@@ -438,7 +441,7 @@ mod tests {
             None,
         );
         assert_eq!(s.state, HoverState::Off);
-        assert_eq!(s.label, "未在岗");
+        assert_eq!(s.label_key, "hover.notClockedIn");
         assert_eq!(s.remaining_secs, None);
         assert!(s.single_line, "未上班只渲染一行");
     }
@@ -501,7 +504,7 @@ mod tests {
             Some(mins(50)),
         );
         assert_eq!(s.state, HoverState::Paused);
-        assert_eq!(s.label, "暂下班");
+        assert_eq!(s.label_key, "hover.paused");
         assert_eq!(s.remaining_secs, None);
         assert!(!s.single_line);
         assert_eq!(s.work_secs, 7_200);

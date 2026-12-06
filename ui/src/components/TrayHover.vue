@@ -11,7 +11,8 @@ import { listen } from "@tauri-apps/api/event";
 
 import { splitDuration } from "../../format";
 import { measureChrome, snap4 } from "../measure-window";
-import type { HoverSummary } from "../../types";
+import { applyLocale, initLanguage, t, type Locale, type MessageKey } from "../i18n";
+import type { HoverSummary, ReminderSettings } from "../../types";
 
 const summary = ref<HoverSummary | null>(null);
 /** 量尺寸的对象 = **内容层**（PATCH007.21：卡片是 `height: 100%` 铺满窗，量卡片会自反馈 ✗） */
@@ -19,11 +20,18 @@ const bodyEl = ref<HTMLElement | null>(null);
 /** 读 CSS 用（内边距/边框/外边距从样式里取 ✓，不手抄常量 ✓） */
 const cardEl = ref<HTMLElement | null>(null);
 let unlisten: (() => void) | undefined;
+let unlistenLanguage: (() => void) | undefined;
 
 // PATCH007.12 方案 B：数字拆三段交 CSS `.num`（min-width:2ch + 右对齐）对齐，不做字符补位 ✓
 const remainParts = computed(() => splitDuration((summary.value?.remaining_secs ?? 0) / 60));
 const workParts = computed(() => splitDuration((summary.value?.work_secs ?? 0) / 60));
 const restParts = computed(() => splitDuration((summary.value?.rest_secs ?? 0) / 60));
+/** 行①文案（PL030）：Rust 只给 key，前端渲染。 */
+const labelText = computed(() => (summary.value ? t(summary.value.label_key as MessageKey) : ""));
+/** 行③「离休息提醒」小数分钟（PL030：中文带空格，英文紧凑 `6.5m`）。 */
+const untilReminderText = computed(() =>
+  t("hover.untilReminderValue", { minutes: (summary.value?.until_reminder_min ?? 0).toFixed(1) }),
+);
 
 /** 窗尺寸自适应（PATCH007.8 + .14 + .23 + .24）：**高恒按内容实测**、**单行宽按内容实测**
  * （PATCH007.14 用户定案）；量法与取整见 `measure-window`（FIX007.12 与菜单窗同源）——
@@ -36,7 +44,7 @@ let lastSizeKey = "";
  * 是**分钟级**（行①/② 走 `splitDuration` 取分钟、行③ `toFixed(1)` 为 6 秒粒度）⇒ 内容没变时
  * 不必再量（`getBoundingClientRect` + `getComputedStyle` 各是一次强制布局读）。 */
 let lastMeasureKey = "";
-watch(summary, async () => {
+async function resizeToContent(): Promise<void> {
   await nextTick();
   // FIX010.12：内容键不变 ⇒ **整段早退**（连测量都省）。内容一样 ⇒ 量出的尺寸必然一样
   // ⇒ 不会出现"少测导致窗口偏窄、右缘被裁"（PATCH007.19 修过的那个坑）。
@@ -69,6 +77,10 @@ watch(summary, async () => {
   } catch (err) {
     console.error("悬浮窗尺寸调整失败", err);
   }
+}
+
+watch(summary, () => {
+  void resizeToContent();
 });
 
 onMounted(() => {
@@ -87,6 +99,18 @@ onMounted(() => {
     root.style.background = "transparent";
     root.style.overflow = "hidden";
   }
+  // PL030：先 listen 语言事件，再取设置（PATCH007.5 先 listen 后取值纪律）
+  listen<string>("language-changed", (event) => {
+    applyLocale(event.payload as Locale);
+    void resizeToContent();
+  })
+    .then((un) => {
+      unlistenLanguage = un;
+    })
+    .catch((err) => console.error("language-changed 监听注册失败", err));
+  void invoke<ReminderSettings>("get_settings")
+    .then((settings) => initLanguage(settings.language))
+    .catch((err) => console.error("get_settings 调用失败", err));
   void invoke<HoverSummary>("tray_hover")
     .then((value) => (summary.value = value))
     .catch((err) => console.error("tray_hover 调用失败", err));
@@ -99,7 +123,10 @@ onMounted(() => {
     .catch((err) => console.error("hover-update 监听注册失败", err));
 });
 
-onUnmounted(() => unlisten?.());
+onUnmounted(() => {
+  unlisten?.();
+  unlistenLanguage?.();
+});
 </script>
 
 <template>
@@ -107,30 +134,30 @@ onUnmounted(() => unlisten?.());
     <div ref="bodyEl" class="hover-body">
       <template v-if="summary">
         <div class="row main">
-          <span class="label">{{ summary.label }}</span>
+          <span class="label">{{ labelText }}</span>
           <span v-if="summary.remaining_secs != null" class="value">
-            剩余 <span class="num">{{ remainParts.h }}</span
-            >小时<span class="num">{{ remainParts.m }}</span
-            >分钟
+            {{ t("hover.remaining") }} <span class="num">{{ remainParts.h }}</span
+            >{{ t("unit.hour") }}<span class="num">{{ remainParts.m }}</span
+            >{{ t("unit.minute") }}
           </span>
         </div>
         <template v-if="!summary.single_line">
           <div class="row">
-            <span class="label">工作</span>
+            <span class="label">{{ t("hover.work") }}</span>
             <span class="value">
               <span class="num">{{ workParts.h }}</span
-              >小时<span class="num">{{ workParts.m }}</span
-              >分钟
+              >{{ t("unit.hour") }}<span class="num">{{ workParts.m }}</span
+              >{{ t("unit.minute") }}
             </span>
-            <span class="label gap">休息</span>
+            <span class="label gap">{{ t("hover.rest") }}</span>
             <span class="value">
-              {{ restParts.h }}小时<span class="num">{{ restParts.m }}</span
-              >分钟
+              {{ restParts.h }}{{ t("unit.hour") }}<span class="num">{{ restParts.m }}</span
+              >{{ t("unit.minute") }}
             </span>
           </div>
           <div class="row">
-            <span class="label">离休息提醒</span>
-            <span class="value">{{ summary.until_reminder_min.toFixed(1) }} 分钟</span>
+            <span class="label">{{ t("hover.untilReminder") }}</span>
+            <span class="value">{{ untilReminderText }}</span>
           </div>
         </template>
       </template>

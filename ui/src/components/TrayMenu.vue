@@ -8,6 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { measureChrome, snap4 } from "../measure-window";
+import { applyLocale, initLanguage, t, type Locale } from "../i18n";
 import type { PrefsSnapshot, ReminderSettings } from "../../types";
 
 /** 菜单项动作全集（与 Rust `tray_menu_action` 分发一致；id 沿用原菜单项语义） */
@@ -22,6 +23,7 @@ const topOn = ref(false);
 /** 贴边吸附勾选态（同上） */
 const snapOn = ref(false);
 let unlisten: (() => void) | undefined;
+let unlistenLanguage: (() => void) | undefined;
 
 /** 量内容定窗（PATCH008.3）：**内容层** + 从 CSS 读 padding / border / margin 作 chrome ⇒
  * 窗 = 内容 + chrome，一律 `snap4`；宽高都走本管线（菜单窗无固定宽）。
@@ -78,8 +80,17 @@ onMounted(async () => {
       unlisten = un;
     })
     .catch((err) => console.error("prefs-changed 监听注册失败", err));
+  listen<string>("language-changed", (event) => {
+    applyLocale(event.payload as Locale);
+    void resizeToContent();
+  })
+    .then((un) => {
+      unlistenLanguage = un;
+    })
+    .catch((err) => console.error("language-changed 监听注册失败", err));
   try {
     const settings = await invoke<ReminderSettings>("get_settings");
+    await initLanguage(settings.language);
     if (!prefsSeen) {
       topOn.value = settings.always_on_top;
       snapOn.value = settings.snap_to_edge;
@@ -90,7 +101,10 @@ onMounted(async () => {
   await resizeToContent();
 });
 
-onUnmounted(() => unlisten?.());
+onUnmounted(() => {
+  unlisten?.();
+  unlistenLanguage?.();
+});
 </script>
 
 <template>
@@ -98,29 +112,29 @@ onUnmounted(() => unlisten?.());
     <div ref="bodyEl" class="menu-body">
       <button class="mi" type="button" @click="onAction('focus_main')">
         <span class="mi-check" aria-hidden="true"></span>
-        <span class="mi-text">聚焦主窗</span>
+        <span class="mi-text">{{ t("tray.focusMain") }}</span>
       </button>
       <button class="mi" type="button" @click="onAction('toggle_timer')">
         <span class="mi-check" aria-hidden="true"></span>
-        <span class="mi-text">切换状态</span>
+        <span class="mi-text">{{ t("tray.toggleTimer") }}</span>
       </button>
       <div class="mi-sep" aria-hidden="true"></div>
       <button class="mi" type="button" @click="onAction('toggle_always_on_top')">
         <span class="mi-check" aria-hidden="true">
           <svg v-if="topOn" viewBox="0 0 12 12"><polyline points="2.5,6.5 5,9 9.5,3" /></svg>
         </span>
-        <span class="mi-text">窗口置顶</span>
+        <span class="mi-text">{{ t("tray.alwaysOnTop") }}</span>
       </button>
       <button class="mi" type="button" @click="onAction('toggle_snap_to_edge')">
         <span class="mi-check" aria-hidden="true">
           <svg v-if="snapOn" viewBox="0 0 12 12"><polyline points="2.5,6.5 5,9 9.5,3" /></svg>
         </span>
-        <span class="mi-text">贴边吸附</span>
+        <span class="mi-text">{{ t("tray.snap") }}</span>
       </button>
       <div class="mi-sep" aria-hidden="true"></div>
       <button class="mi" type="button" @click="onAction('quit')">
         <span class="mi-check" aria-hidden="true"></span>
-        <span class="mi-text">退出</span>
+        <span class="mi-text">{{ t("tray.quit") }}</span>
       </button>
     </div>
   </div>

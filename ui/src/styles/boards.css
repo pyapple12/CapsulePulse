@@ -282,7 +282,7 @@
 }
 /* 板标题已删（PL014 用户定案：设置即时生效点外即收，标题无信息量） */
 #settings-board .board-glass {
-  overflow-y: auto; /* 设置板无翻转面，滚动留在原层 */
+  overflow: hidden; /* PL030：8 行固定无滚动（原 auto 会因 flex min-content 多几 px 出滚动条/白角） */
 }
 /* 玻璃本体层：飞出/收回的动画与透视承载层（design 原版，自身无视觉——
    玻璃卡贴在两个翻面的 .sheet 上随转）；will-change 防开板末帧 pop */

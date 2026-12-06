@@ -24,6 +24,7 @@ pub mod workday;
 
 mod diag;
 mod glass_backdrop;
+mod locale;
 mod paths;
 mod single_instance;
 mod window_icon;
@@ -950,6 +951,7 @@ pub fn run() {
             commands::session::session_status,
             commands::reminder::get_settings,
             commands::reminder::set_settings,
+            commands::reminder::effective_language,
             commands::reminder::set_hotkey,
             commands::hover::tray_hover,
             commands::hover::tray_hover_resize,
@@ -1048,6 +1050,38 @@ pub fn run() {
                 crate::diag::log(&format!("PANIC（线程 {name}）：{info}"));
                 default_hook(info);
             }));
+            // PL030.12：首帧语言注入（C 分支）——窗口创建前解析一次，脚本在页面 JS 之前执行。
+            let boot_locale = {
+                let ctx = app.state::<AppContext>();
+                let tag = match ctx.settings.lock() {
+                    Ok(settings) => crate::locale::resolve(&settings.language).as_tag(),
+                    Err(err) => {
+                        warn_diag(&format!("首帧语言读取失败（按 zh-CN）：{err:?}"));
+                        "zh-CN"
+                    }
+                };
+                tag
+            };
+            let init_script = format!("window.__CP_LOCALE__ = {boot_locale:?};");
+            // PL030.12：主窗改在 setup 创建（`tauri.conf.json` 的 `app.windows` 已清空）——
+            // 为 `initialization_script` 注入 locale；窗口参数逐项复刻原配置。
+            // 失败严格退出（错误策略主线），不静默无窗。
+            tauri::WebviewWindowBuilder::new(
+                app,
+                "main",
+                tauri::WebviewUrl::App("index.html".into()),
+            )
+            .title("CapsulePulse")
+            .inner_size(300.0, 400.0)
+            .resizable(false)
+            .transparent(true)
+            .decorations(false)
+            .skip_taskbar(true)
+            .shadow(false)
+            .visible(true)
+            .focused(true)
+            .initialization_script(&init_script)
+            .build()?;
             // 单实例唤起守候（FIX006.10）：第二实例发的 `Global\…-show` 脉冲 ⇒ 把主窗唤到前台
             // （等价旧插件的二次启动回调）。此处**包一层 `run_on_main_thread`**：当年实测直调三连
             // 失败（"failed to send message to the webview"）。
@@ -1124,7 +1158,7 @@ pub fn run() {
                 "tray-hover",
                 tauri::WebviewUrl::App("index.html".into()),
             )
-            .title("CapsulePulse 概览")
+            .title("CapsulePulse")
             .position(-2000.0, -2000.0)
             .inner_size(hover::WINDOW_WIDTH, hover::HEIGHT_MIN)
             .transparent(true)
@@ -1136,6 +1170,7 @@ pub fn run() {
             .focusable(false)
             .always_on_top(true)
             .shadow(false)
+            .initialization_script(&init_script)
             .build()?;
             if let Err(err) = hover.hide() {
                 warn_diag(&format!("hover 窗首绘后隐藏失败：{err}"));
@@ -1158,7 +1193,7 @@ pub fn run() {
                 "tray-menu",
                 tauri::WebviewUrl::App("index.html".into()),
             )
-            .title("CapsulePulse 菜单")
+            .title("CapsulePulse")
             .position(-2000.0, -2000.0)
             .inner_size(menu::WINDOW_WIDTH, menu::HEIGHT_MIN)
             .transparent(true)
@@ -1170,6 +1205,7 @@ pub fn run() {
             .focusable(false)
             .always_on_top(true)
             .shadow(false)
+            .initialization_script(&init_script)
             .build()?;
             if let Err(err) = menu_win.hide() {
                 warn_diag(&format!("菜单窗首绘后隐藏失败：{err}"));
@@ -1244,6 +1280,8 @@ pub fn run() {
             }
             // 提醒评估守候线程（FIX006.5）：后端唯一评估者——主窗隐藏 / 前端崩溃也准时响铃
             commands::reminder::spawn_reminder_watcher(&app.handle().clone());
+            // 系统语言守候（PL030）：仅 system 模式，30 秒轮询；变化广播 language-changed
+            commands::reminder::spawn_locale_watcher(&app.handle().clone());
             Ok(())
         })
         .run(context)

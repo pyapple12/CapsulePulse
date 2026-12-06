@@ -6,7 +6,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 
 import type { DaySummary, WeekDay, WorkdayTotal } from "../types";
-import { hhmm, pad, splitDuration } from "../format";
+import { formatDuration, hhmm } from "../format";
+import { locale, t, WEEKDAY_KEYS } from "../src/i18n";
 import { daySegments, type DaySegment } from "../src/day-segments";
 import { useGlassBar } from "../src/use-glass-bar";
 const props = defineProps<{
@@ -85,9 +86,8 @@ watch(
 );
 
 /* ============================================================
-   日期导航与标签（design day-label 语义：M月D日 · 周X · 在岗中/已下班）
+   日期导航与标签（design day-label 语义：日期 · 星期 · 在岗中/已下班）
    ============================================================ */
-const WEEKDAY_CN = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 
 /** 日期卡状态文案（PL025.4 四态 + PL026.2 第五态）：过去无打卡 = 休假日；今天无打卡 = 未上班；
  * 有打卡：今天未下班 = 在岗中、今天已下班 = 暂下班（多段工作可再打卡，故当天只算"暂时"下班）、
@@ -97,17 +97,19 @@ function dayState(): string {
   const ended = day.value?.duty_ended_at ?? null;
   // PATCH005.4：分界与"在岗中"判据都相对**当前数据日**（不再相对日历今日）
   if (duty == null) {
-    return offset.value < props.dataDayOffset ? "休假日" : "未上班";
+    return t(offset.value < props.dataDayOffset ? "stats.dayOff" : "stats.notClockedIn");
   }
   if (offset.value === props.dataDayOffset) {
-    return ended == null ? "在岗中" : "暂下班";
+    return t(ended == null ? "stats.onDuty" : "stats.paused");
   }
-  return "已下班";
+  return t("stats.ended");
 }
 
 const dayLabelText = computed(() => {
   const d = new Date(Date.now() + offset.value * 86_400_000);
-  return `${d.getMonth() + 1}月${d.getDate()}日 · ${WEEKDAY_CN[(d.getDay() + 6) % 7]} · ${dayState()}`;
+  const date = new Intl.DateTimeFormat(locale.value, { month: "short", day: "numeric" }).format(d);
+  const weekday = new Intl.DateTimeFormat(locale.value, { weekday: "short" }).format(d);
+  return t("stats.dayLabel", { date, weekday, state: dayState() });
 });
 
 /** 往前翻的下界（PL025.1）：最早记录日偏移；空库/未加载 = 0（今天）→ 不许往前翻 */
@@ -179,8 +181,8 @@ function renderGraphEmpty(): void {
   }
   // FIX010.1：空态（无打卡日 / 今日未上班）同样没有彗星走廊 ⇒ 两条自维持循环停机
   stopCometLoops();
-  axisStart.value = "上班 na:na";
-  axisEnd.value = "下班 na:na";
+  axisStart.value = `${t("stats.axisStart")} na:na`;
+  axisEnd.value = `${t("stats.axisEnd")} na:na`;
 }
 
 /** 图谱整帧渲染（design renderGraph 1:1；数据 = 真实 day.blocks，秒 → ms） */
@@ -342,8 +344,8 @@ function renderGraph(): void {
   }
 
   // 轴标（FIX006.18：复用 `format.hhmm`——**注意单位换算**：本处毫秒、format 收秒）
-  axisStart.value = `上班 ${hhmm(clockIn / 1000)}`;
-  axisEnd.value = `下班 ${hhmm(endTs / 1000)}`;
+  axisStart.value = `${t("stats.axisStart")} ${hhmm(clockIn / 1000)}`;
+  axisEnd.value = `${t("stats.axisEnd")} ${hhmm(endTs / 1000)}`;
 
   // 彗星走廊（design 1:1）：今天 = birthX 起走廊；过去日 walk=0 静默
   const comet = cometEl.value;
@@ -522,9 +524,6 @@ let destroyed = false;
 let lastViewDay = 0;
 let weekSig = "";
 
-/** 周卡七格单字标签（行序 = 周一~周日，PL022） */
-const WEEKDAY_SINGLE = ["一", "二", "三", "四", "五", "六", "日"];
-
 /** 当前**数据日**的 MM-DD（"今"标记判定 = 周卡行 date 与之一致；PATCH005.4：跨零点后
  * 在岗日不变 ⇒ "今"仍落在前一天，与"在岗中"一致） */
 const todayMmdd = computed(() => {
@@ -543,15 +542,12 @@ function roundedTopRect(x: number, y: number, w: number, h: number, r: number): 
 }
 
 function fmtCN(min: number): string {
-  // FIX006.1：进位口径统一走 splitDuration（原自算 `round(min) % 60` 会丢整点进位）
-  const { h, m } = splitDuration(min);
-  return `${h}小时${m}分钟`;
+  return formatDuration(min);
 }
 
 /** 分钟 → "XhYYm"（design fmtHM 1:1：三值卡数字制式，分钟两位补零；周卡日均仍用 fmtCN） */
 function fmtHM(min: number): string {
-  const { h, m } = splitDuration(min);
-  return `${h}h${pad(m)}m`;
+  return formatDuration(min, { padMinutes: true });
 }
 
 /** 周卡整帧渲染（design renderWeekMock 1:1；数据 = 真实 week_detail，秒 → 分钟） */
@@ -708,15 +704,16 @@ function renderDetail(): void {
 function detailTitle(): string {
   // FIX006.2：数据日即"今日"（与周卡"今"标、在岗判据同口径）
   if (offset.value === props.dataDayOffset) {
-    return "今日明细";
+    return t("stats.detailToday");
   }
   const d = new Date(Date.now() + offset.value * 86_400_000);
-  return `${d.getMonth() + 1}月${d.getDate()}日明细`;
+  const date = new Intl.DateTimeFormat(locale.value, { month: "short", day: "numeric" }).format(d);
+  return t("stats.detailDate", { date });
 }
 
-/** 秒 → 明细行的时长文本（**单档**：分钟四舍五入后加「分」；与三值卡的 `fmtHM` 不同式——明细列窄）。 */
+/** 秒 → 明细行的时长文本（**单档**：分钟四舍五入后加短单位；与三值卡的 `fmtHM` 不同式——明细列窄）。 */
 function durText(secs: number): string {
-  return `${Math.round(secs / 60)}分`;
+  return formatDuration(secs / 60, { style: "m" });
 }
 
 /** 段条宽度百分比：以**最长已落定段**为分母（进行中段不计入分母，免整行被压扁）。 */
@@ -924,7 +921,7 @@ onUnmounted(() => {
             <button
               class="arrow"
               type="button"
-              title="前一日"
+              :title="t('stats.prevDay')"
               :disabled="offset <= firstOffset"
               @click="prevDay"
             >
@@ -945,7 +942,7 @@ onUnmounted(() => {
             <button
               class="arrow"
               type="button"
-              title="后一日"
+              :title="t('stats.nextDay')"
               :disabled="offset >= 0"
               @click="offset++"
             >
@@ -1038,9 +1035,9 @@ onUnmounted(() => {
                   </svg>
                 </span>
                 <span class="tc-title"
-                  ><svg viewBox="0 0 20 14" width="20" height="14">
-                    <text x="10" y="7" dy="0.0" text-anchor="middle" dominant-baseline="central">
-                      在岗
+                  ><svg viewBox="0 0 22 14" width="22" height="14">
+                    <text x="11" y="7" dy="0.0" text-anchor="middle" dominant-baseline="central">
+                      {{ t("stats.duty") }}
                     </text>
                   </svg></span
                 >
@@ -1060,7 +1057,7 @@ onUnmounted(() => {
                 >
               </div>
               <b>{{ fmtHM((day?.duty_secs ?? 0) / 60) }}</b>
-              <span class="tc-hint">今日明细</span>
+              <span class="tc-hint">{{ t("stats.todayDetail") }}</span>
             </div>
             <div class="gcard t-card t-work">
               <div class="tc-head" :class="{ tight: workDelta.text.length >= 4 }">
@@ -1081,9 +1078,9 @@ onUnmounted(() => {
                   </svg>
                 </span>
                 <span class="tc-title"
-                  ><svg viewBox="0 0 20 14" width="20" height="14">
-                    <text x="10" y="7" dy="0" text-anchor="middle" dominant-baseline="central">
-                      工作
+                  ><svg viewBox="0 0 22 14" width="22" height="14">
+                    <text x="11" y="7" dy="0" text-anchor="middle" dominant-baseline="central">
+                      {{ t("stats.work") }}
                     </text>
                   </svg></span
                 >
@@ -1130,9 +1127,9 @@ onUnmounted(() => {
                   </svg>
                 </span>
                 <span class="tc-title"
-                  ><svg viewBox="0 0 20 14" width="20" height="14">
-                    <text x="10" y="7" dy="0" text-anchor="middle" dominant-baseline="central">
-                      休息
+                  ><svg viewBox="0 0 22 14" width="22" height="14">
+                    <text x="11" y="7" dy="0" text-anchor="middle" dominant-baseline="central">
+                      {{ t("stats.rest") }}
                     </text>
                   </svg></span
                 >
@@ -1161,7 +1158,7 @@ onUnmounted(() => {
           <div class="gcard week-card">
             <div class="wc-head">
               <span class="wc-left">
-                <span class="wc-label">日均</span>
+                <span class="wc-label">{{ t("stats.dailyAvg") }}</span>
                 <b class="wc-num">{{ fmtCN(avgWorkMin) }}</b>
               </span>
               <!-- 与上周相比：后端暂无上周均值数据源，delta 行按设计结构占位（PL020 评估） -->
@@ -1178,7 +1175,7 @@ onUnmounted(() => {
                 <!-- FIX011.23（C4）：标签取后端 `weekday`（1=周一…7=周日），不再用数组下标——
                      契约顺序变化时不致错位；`today` 仍按 MM-DD 比对（跨年误标属条件豁免 #32） -->
                 <span v-for="(d, i) in week" :key="i" :class="{ today: d.date === todayMmdd }">{{
-                  d.date === todayMmdd ? "今" : WEEKDAY_SINGLE[(d.weekday + 6) % 7]
+                  d.date === todayMmdd ? t("stats.today") : t(WEEKDAY_KEYS[(d.weekday + 6) % 7])
                 }}</span>
               </div>
             </div>
@@ -1193,8 +1190,9 @@ onUnmounted(() => {
               <!-- PATCH012.5：进行中行的「至今」由行尾标签移入时间列（形如 23:24–至今，颜色不变）；
                    两字拆两个子元素 + 容器等宽 ⇒ 被 flex 撑到列首尾、右缘与时间串（如 23:38）对齐 -->
               <span class="time"
-                >{{ fmtT(r.startMin) }}–<span v-if="r.ongoing" class="ongoing"
-                  ><span>至</span><span>今</span></span
+                >{{ fmtT(r.startMin) }}–<span v-if="r.ongoing" class="ongoing">{{
+                  t("stats.ongoing")
+                }}</span
                 ><template v-else>{{ fmtT(r.endMin) }}</template></span
               >
               <span class="track">
@@ -1202,9 +1200,13 @@ onUnmounted(() => {
               </span>
               <span class="dur">{{ durText(r.secs) }}</span>
             </div>
-            <p v-if="detailRows.length === 0 && !loadFailed" class="empty">本日无打卡记录</p>
+            <p v-if="detailRows.length === 0 && !loadFailed" class="empty">
+              {{ t("stats.empty") }}
+            </p>
           </div>
-          <button class="flip-back" type="button" @click="flipped = false">返回统计</button>
+          <button class="flip-back" type="button" @click="flipped = false">
+            {{ t("stats.back") }}
+          </button>
         </section>
       </div>
     </div>

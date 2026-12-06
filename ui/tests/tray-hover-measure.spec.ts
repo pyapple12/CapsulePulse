@@ -10,17 +10,19 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import TrayHover from "../src/components/TrayHover.vue";
+import { applyLocale } from "../src/i18n";
 
-/** 捕获 `listen("hover-update")` 的回调，供用例主动推送 */
+/** 捕获 `listen` 的回调（按事件名），供用例主动推送 */
 const bus = vi.hoisted(() => ({
-  handler: null as ((event: { payload: unknown }) => void) | null,
+  hover: null as ((event: { payload: unknown }) => void) | null,
+  language: null as ((event: { payload: unknown }) => void) | null,
   /** FIX011.14：让接下来 N 次 `tray_hover_resize` 失败（验证"失败后同文本重试"） */
   failResize: 0,
 }));
 
 const base = {
   state: "on_duty",
-  label: "本班",
+  label_key: "hover.shift",
   remaining_secs: 7_430,
   work_secs: 3_600,
   rest_secs: 600,
@@ -31,6 +33,7 @@ const base = {
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (cmd: string): Promise<unknown> => {
     if (cmd === "tray_hover") return structuredClone(base);
+    if (cmd === "get_settings") return { language: "zh-CN" };
     if (cmd === "tray_hover_resize") {
       if (bus.failResize > 0) {
         bus.failResize -= 1;
@@ -43,8 +46,13 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: async (_name: string, cb: (event: { payload: unknown }) => void) => {
-    bus.handler = cb;
+  listen: async (name: string, cb: (event: { payload: unknown }) => void) => {
+    if (name === "hover-update") {
+      bus.hover = cb;
+    }
+    if (name === "language-changed") {
+      bus.language = cb;
+    }
     return () => {};
   },
 }));
@@ -80,7 +88,7 @@ async function flushAll(): Promise<void> {
 
 /** 推一次 `hover-update`（模拟后端每秒推送） */
 async function push(patch: Record<string, unknown>): Promise<void> {
-  bus.handler?.({ payload: { ...base, ...patch } });
+  bus.hover?.({ payload: { ...base, ...patch } });
   await flushAll();
 }
 
@@ -101,8 +109,10 @@ describe("悬浮卡几何测量的去重（FIX010.12）", () => {
   afterEach(() => {
     wrapper?.unmount();
     wrapper = undefined;
-    bus.handler = null;
+    bus.hover = null;
+    bus.language = null;
     bus.failResize = 0;
+    applyLocale("zh-CN");
     measureCalls.mockRestore();
     vi.unstubAllGlobals();
   });
@@ -147,5 +157,15 @@ describe("悬浮卡几何测量的去重（FIX010.12）", () => {
       measureCalls.mock.calls.length,
       "resize 失败后同文本必须重测重试（不得早退）",
     ).toBeGreaterThan(afterFail);
+  });
+
+  it("语言切换事件后标签即时切换（PL030）", async () => {
+    wrapper = mount(TrayHover, { attachTo: document.body });
+    await flushAll();
+    expect(document.querySelector(".label")?.textContent).toBe("本班");
+
+    bus.language?.({ payload: "en-US" });
+    await flushAll();
+    expect(document.querySelector(".label")?.textContent).toBe("This shift");
   });
 });

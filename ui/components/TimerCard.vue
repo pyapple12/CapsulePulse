@@ -12,6 +12,7 @@ import {
 } from "../types";
 // 展示格式化共享助手（FIX002.13 收敛）
 import { pad } from "../format";
+import { t } from "../src/i18n";
 // 段序列共享构建（FIX006.4：表盘 / 电池 / 图谱单一实现）
 import { daySegments } from "../src/day-segments";
 // 分圈纯函数（PATCH015：圈号以数据日零点为基准，见模块注释）
@@ -99,7 +100,7 @@ async function act(command: string, args?: Record<string, unknown>): Promise<voi
     await refresh();
     emit("changed");
   } catch (err) {
-    emit("error", `${command} 失败：${String(err)}`);
+    emit("error", t("timer.actionFail"));
     console.error(`${command} 调用失败`, err);
   }
 }
@@ -679,7 +680,7 @@ onUnmounted(() => {
       class="hourglass"
       viewBox="0 0 56 56"
       role="img"
-      aria-label="提醒阈值沙漏"
+      :aria-label="t('timer.hourglassAria')"
     >
       <clipPath id="sand-mound-top">
         <path
@@ -882,7 +883,7 @@ onUnmounted(() => {
       <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
       <rect x="4" y="7" width="16" height="13" rx="2" />
     </svg>
-    <span>{{ onDuty ? "下班" : "上班" }}</span>
+    <span>{{ onDuty ? t("timer.clockOut") : t("timer.clockIn") }}</span>
   </button>
 
   <!-- ⑤ 三段式控制：工作/休息互斥选中；重置 = 瞬时（按下回弹，不保持选中）。
@@ -897,7 +898,7 @@ onUnmounted(() => {
         :disabled="!onDuty"
         :checked="runMode === 'work'"
       />
-      <span class="text">工作</span>
+      <span class="text">{{ t("timer.work") }}</span>
     </label>
     <label class="seg" @click="onRest">
       <input
@@ -907,10 +908,10 @@ onUnmounted(() => {
         :disabled="!onDuty"
         :checked="runMode === 'rest'"
       />
-      <span class="text">休息</span>
+      <span class="text">{{ t("timer.rest") }}</span>
     </label>
     <button class="seg seg-reset" type="button" :disabled="!onDuty" @click="act('session_restart')">
-      <span class="text">重置</span>
+      <span class="text">{{ t("timer.reset") }}</span>
     </button>
   </div>
 </template>

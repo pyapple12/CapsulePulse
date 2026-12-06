@@ -7,7 +7,7 @@
 
 ### PL 正式方案
 
-- **PL030 多语言（zh-CN / en-US）与语言设置**（2026-12-06 立项；用户定案中文 + English、跟随系统 + 设置手动覆盖、覆盖界面 / 托盘菜单 / 悬浮卡 / 提醒通知；并入 v0.2.2；零新依赖自建 typed 字典）→ 附录 PL030
+- **PL030 多语言（zh-CN / en-US）与语言设置**（2026-12-06 立项、代码收口并验收通过；用户定案中文 + English、跟随系统 + 设置手动覆盖、覆盖界面 / 托盘菜单 / 悬浮卡 / 提醒通知；并入 v0.2.2；零新依赖自建 typed 字典；首帧由 Rust 注入 locale、30 秒轮询系统语言；发布输入与门禁已就绪，v0.2.2 已发布（2026-12-06））→ 附录 PL030
 - **PL029 板开合驱动的系统背板 + 失焦自动收板**（2026-10-16 立项并当日收口，V0.1.6.1；板开 && 聚焦才挂 DWM 亚克力、收板 / 失焦**立即摘**（失焦必须主动摘，防 DWM 灰板）；挂摘时机 = 开板动画结束前 200ms / 收板动画开始后 200ms / 失焦立即；**失焦持续 15s 自动收两板**；容错白名单「系统背板切换失败仅日志不阻断」）→ 附录 PL029
 - **PL028 托盘悬浮概览 + 快捷键自定义 + 贴边 / 置顶 + 确认框取消**（2026-10-15 立项并收口，V0.1.5.1；hover 概览悬浮窗（四状态 DTO + 几何归 Rust）+ 全局快捷键自定义（`hotkey.rs` 纯函数解析归一 + 录键 UI + 冲突回滚旧键）+ 贴边吸附（`snap.rs` 纯函数 + `Moved` 松手判定）+ 窗口置顶 + 打卡确认框「取消」缺陷修复（Vue Boolean prop 缺省铸造））→ 附录 PL028
 - **PL027 存储模型重做（events 单表 + 运行态缓存 + 按天汇总）与崩溃恢复**（2026-10-13 立项并当日收口，V0.1.4.1；存储从三表收敛为 **events 唯一事实源**（打卡/下班/段起止/重置标记/崩溃补下班只追加）+ `runtime` 运行态缓存（含最后心跳）+ `days` 按天汇总（加速、可重建）；一次性迁移（备份→校验→删旧两表→回填→对账→`model_version=2`，真实库已实测）；**崩溃恢复三分支**（停机 ≤10 分钟无缝续（停机计入工作、零流水写入）、>10 分钟按最后心跳补下班、无事）+ 心跳落盘（60 秒 + 动作即刻）+ 脏数据归一化（嵌套打卡收敛）+ 前端恢复提示条 + 墙钟可注入；纯前端零改动（IPC 结构不变））→ 附录 PL027
@@ -82,7 +82,7 @@
 
 ## 二、待完成
 
-（当前在办：**PL030 多语言（zh-CN / en-US）**（见附录 PL030，并入 v0.2.2）；后续：Phase 7 三端适配（见计划书 §7，未立项）；远期与遗留项见 `y.problems.md`——**开放**：#1 macOS/Linux 适配、#3 paths 地标校验与缓存、#6 周卡 delta 与周起始日可配置、#10 步进器内环暗值、#11 浅色主题整体复核、#12 主题三态持久化、#13 打卡 / 下班确认流动效（增卖点）、#14 macOS/Linux 单实例判重缺失、#15 首日 / 首周统计均线与尺度失真、#16 短块吸附（分钟级 blip 并入同类块，方案已出待排期）；**已销项**：#2（通知署名——PATCH012 AUMID 自注册，2026-12-06 用户确认已显示 CapsulePulse）、#4（自动下班文案条启动竞态——FIX011.10 存槽 + 挂载 / 聚焦 / 30s 补拉覆盖，2026-12-06 关）、#5（锁中毒误报）、#7（电池口径）、#8（端头节点 / 底轨）、#9（跨零点视图）。另：设置板"基准切换（平均/前日）"待讨论）
+（当前在办：**PL030 已发布**（v0.2.2，2026-12-06；见附录 PL030）；后续：Phase 7 三端适配（见计划书 §7，未立项）；远期与遗留项见 `y.problems.md`——**开放**：#1 macOS/Linux 适配、#3 paths 地标校验与缓存、#6 周卡 delta 与周起始日可配置、#10 步进器内环暗值、#11 浅色主题整体复核、#12 主题三态持久化、#13 打卡 / 下班确认流动效（增卖点）、#14 macOS/Linux 单实例判重缺失、#15 首日 / 首周统计均线与尺度失真、#16 短块吸附（分钟级 blip 并入同类块，方案已出待排期）；**已销项**：#2（通知署名——PATCH012 AUMID 自注册，2026-12-06 用户确认已显示 CapsulePulse）、#4（自动下班文案条启动竞态——FIX011.10 存槽 + 挂载 / 聚焦 / 30s 补拉覆盖，2026-12-06 关）、#5（锁中毒误报）、#7（电池口径）、#8（端头节点 / 底轨）、#9（跨零点视图）。另：设置板"基准切换（平均/前日）"待讨论）
 
 ## 三、主题规划
 
@@ -1383,7 +1383,7 @@
 | P3-17 | `ui/App.vue:699-715/729`                                                         | 2/13        | 启动提示/监听注册失败只 `console.error`（release 无控制台）且未登记白名单                                                                                                                                                                                                        | 同款短文案错误条，或登记白名单                                                                               | 新增                  | Vue 前端                                     |
 | P3-18 | `AGENTS.md:15/38`；`CapsulePulse_plan.md:113/114/216/132`；`core/src/lib.rs:361` | 6           | 文档口径组：AGENTS "DWM 背板退役/无 OS 材质" 与 `:67/:262`（PL029）矛盾；计划书仍写 single-instance 插件 / vitest 未启用 / Phase 6 未勾 / Acrylic；`push_hover_summary` 称"按行数设窗高"与 `:384-385` 矛盾                                                                       | 逐处照实回写                                                                                                 | 新增                  | 文档                                         |
 
-**流程备注（不计 P 级）**：`ci.yml` 的 prettier 清单已引用 `release.yml` ⇒ 两者必须同一次提交；`release/notes/` 尚不存在，首次 `v0.2.2` tag 前必须补 `v0.2.2.title.txt` + `.md`（否则 workflow 校验步失败，设计如此）。
+**流程备注（不计 P 级）**：`ci.yml` 的 prettier 清单已引用 `release.yml` ⇒ 两者必须同一次提交；`release/notes/v0.2.2.title.txt` + `v0.2.2.md` 已于 2026-12-06 补齐并入库，首次 tag 前由 workflow 校验（缺失即失败，设计如此）。
 
 **2026-12-03 用户定案（降级）**：P3-11（提醒 `last_fired` 先推进）、P3-13（隐式加班只补一步，需验证）、P3-17（日期跨零点 / 跨年）与 P3-19（`TimerCard` 热循环日志）经触发苛刻性 / 性价比评估后**降为条件豁免**，不修；条目与触发条件见本文件「四」条件 **#30 / #31 / #32 / #33**。
 
@@ -1430,7 +1430,7 @@
 
 ## 附录 PL030：多语言（zh-CN / en-US）与语言设置（2026-12-06 立项）
 
-> 状态：📌 待实施（并入 v0.2.2；tag 等本附录收口后再打）。**来源**：用户 2026-12-06 定案「接下来做多语言」；方向经表单确认：中文 + English、跟随系统 + 设置手动覆盖、覆盖界面 / 托盘菜单 / 悬浮卡 / 提醒通知。**红线**：零新依赖（自建 typed 字典，不引 vue-i18n）；不改业务逻辑 / 数据口径 / IPC 结构（仅 settings 增字段）；默认行为不变（旧 config 缺字段回退 system，中文用户开箱仍中文）；只翻用户可见文案，日志 / 注释 / 诊断 / README 不碰。
+> 状态：✅ 已发布（2026-12-06；`.1`–`.15` 已落，门禁全绿，live 目测签认；发布输入与全量门禁就绪，v0.2.2 Release 已创建，见第五节）。**来源**：用户 2026-12-06 定案「接下来做多语言」；方向经表单确认：中文 + English、跟随系统 + 设置手动覆盖、覆盖界面 / 托盘菜单 / 悬浮卡 / 提醒通知。**红线**：零新依赖（自建 typed 字典，不引 vue-i18n）；不改业务逻辑 / 数据口径 / IPC 结构（仅 settings 增字段）；默认行为不变（旧 config 缺字段回退 system，中文用户开箱仍中文）；只翻用户可见文案，日志 / 注释 / 诊断 / README 不碰。
 
 ### 一、设计与落点
 
@@ -1456,3 +1456,83 @@
 - 颜文字保留，正文翻译。
 - 非 Windows 系统语言暂用 `LANG` 前缀兜底，Phase 7 再按平台补。
 - 不引 vue-i18n：2 语言 + 单人维护，typed 字典足够；将来多语言 / 翻译工具接入再评估。
+
+### 三、2026-12-06 复盘补充（用户定案，优先于上节）
+
+> 用户对复盘 8 问的定案 + 其余按建议纳入；与上节冲突处，以本节为准。
+
+1. **TimerCard 日期卡保留现风格**：英文长日期 + 12h + AM/PM 不迁移（有意保留的视觉风格）；`WEEK_EN` / `MONTH_EN` / `ordinal` 不动，不算漏翻。
+2. **时长格式统一（保持现有观感）**：`ui/format.ts` 新增 `formatDuration(minutes, { padMinutes, style: "hm" | "m" })`——zh `1小时2分钟`、en `1h 2m`（无复数）；**`style: "hm"` 固定两段、不省略零段**（`0小时5分钟` / `1小时0分钟`；en `0h 5m` / `1h 0m`）；**三值卡 `fmtHM` 保留现有补零 `2h05m`（`padMinutes: true`）**；`durText` 用 `style: "m"`（`5分` / `5m`）；`fmtCN` / `TrayHover` 用 `style: "hm"`；自动下班框 `满 N 小时` / `剩余 N 秒` 用 `N h` / `N s`；`TrayHover` 的 `6.5 分钟` 小数单独用 `t("unit.minuteShort")`；`detailTitle` 是日期、`ongoing` 是「至今」标签，不塞进 `formatDuration`。
+3. **语言行位置与标签**：`SettingsPanel` 第八行放**最底部**，三态分段**短标签 `System / 中文 / EN`**（用户定案：简化标签）；8 行等分，最终 `overflow: hidden` + 行 `min-height: 0`（验收时移除滚动条 / 白角，见第五节），更新「七行」注释并 live 确认不挤压。
+4. **错误文案收敛**：`App.vue` / `TimerCard.vue` 去掉 `...失败：${String(err)}`，UI 只显示短句（`error.*`），完整错误进 `console.error`；清单补全 `STATS_FAIL_MSG`、`SettingsPanel`「设置保存失败」、`hotkeyFailLabel` 短标签、`actionError` 各句。
+5. **首帧零闪（C）**：Rust 在创建窗口时注入 `initialization_script`：`window.__CP_LOCALE__ = "<tag>";`。**先 spike**（只清空 `app.windows` + setup 建主窗）验证启动与窗口行为，通过后再注入；**失败回退 B**（localStorage 镜像，返回用户零闪、首次启动可接受一闪）。主窗从 `tauri.conf.json` 的 `app.windows` 移到 `lib.rs` setup 里用 `WebviewWindowBuilder` 创建（复刻 title / 300×400 / resizable(false) / transparent / decorations(false) / skipTaskbar / shadow(false)，**显式 `.visible(true)`**），三个窗（main / tray-hover / tray-menu）都注入；`ui/src/i18n.ts` 模块初始化时**同步**读 `window.__CP_LOCALE__`（TS `declare global`；Rust 用 `{:?}` 转义），缺省 zh-CN。风险：主窗创建路径变更，需 live 冒烟；失败严格退出（错误策略）。
+6. **系统语言监听**：新增 30 秒后台线程（仅 `language = system` 时）轮询 `locale::system_locale()`；变化 ⇒ `emit("language-changed", tag)`。Windows 用 `GetUserDefaultUILanguage`；macOS/Linux 留 Phase 7（Linux 的 `LANG` 进程内不变）。手动 zh/en 不轮询。**验证限制**：AGENTS 禁止改系统设置 ⇒ 只能单测纯判据 + 代码走查，不做改系统语言的 live。
+7. **繁体不做**：`LANGID 0x04` 一律归 `zh-CN`；计划写明「暂不区分简繁」。
+8. **英文文案**：简洁短句、保留颜文字；由用户审一遍。
+9. **订正与优化**：
+   - `ReminderDecision` 增 `language: Locale`（`commands/session.rs`），`deliver_reminder` 用 `decision.language`（原计划「读 settings」不成立）。
+   - `effective_language` 非法 mode 严格报错；系统解析不到兜底 `en-US`。
+   - `set_settings` **仅在语言变化时** `emit_language_changed`（阈值/开关不触发）。
+   - 显式 zh/en 前端直接应用，只有 `system` 调 `effective_language`。
+   - `TrayMenu` / `TrayHover` 语言切换后必须 `resizeToContent()` 重测（英文变宽/变高）。
+   - 统计的星期/日期用 `Intl.DateTimeFormat`（TimerCard 日期卡按第 1 条例外）。
+   - 加静态漏翻探针（模板/脚本 CJK 字面量扫描，白名单：注释 / console / i18n.ts / 测试）。
+   - 根 `README.md` 补多语言特性行；`AGENTS.md` 规则写成「前端文案走 `t()`，Rust 通知文案走 locale 字典」。
+
+10. **二轮复盘补口**：
+    - 主窗配置单一来源改为 `lib.rs`（`tauri.conf.json` 的 `app.windows` 为空）——写进 `AGENTS.md`。
+    - `TrayHover` 的 `resizeToContent` 目前嵌在 `watch(summary)` 回调里，先抽成独立函数再供 `language-changed` 调用；`tray-hover` / `tray-menu` 的窗口标题统一 `CapsulePulse`。
+    - `.11` 的「系统模式」live 改为「当前系统语言（不改设置）」——AGENTS 禁止改系统设置。
+    - 测试补：`effective_language` 非法 mode、`system_locale` 非 Windows、`set_settings` 仅变化广播、`ReminderDecision` 字面量、`SettingsPanel` 保存失败、首帧读取、两窗重测。
+    - `i18n-scan` 扫描 `ui/format.ts`；`ui/src/dev` / `ui/tests` 白名单；`TimerCard` 日期常量是英文，不需要 CJK 白名单。
+    - `WEEKDAY_SINGLE` 的 en 用两位 `Mo/Tu/We/Th/Fr/Sa/Su`；`fmtT` 24h 与 TimerCard 12h 是刻意差异，文档注明。
+    - **C/B 分支**：spike 通过 ⇒ C（清空 config 主窗 + `initialization_script`）；失败 ⇒ B（保留 `tauri.conf.json` 主窗 + localStorage 镜像；不做 manual main / init script）。B 分支：主窗读 localStorage 镜像；两独立窗隐藏启动，可用 `get_settings` 兜底（不共享 localStorage 时最多首次显示闪一下）。
+    - **spike 范围**：`tauri dev` 与 release 构建两种启动、CSP 下初始化脚本生效、焦点 / 位置记忆 / DWM / 单实例唤起 / `on_window_event`。
+    - **主窗**：手动创建显式 `.visible(true)` + `.focused(true)`；spike 覆盖焦点 / 位置记忆 / DWM / 单实例唤起 / `on_window_event`。
+    - **watcher `last`**：启动 system ⇒ `last = 当前`，manual ⇒ `None`；切到 system ⇒ 重置 `last = 当前`（避免重复 emit）；切回 manual ⇒ `None`。
+    - **失败路径**：`setLanguageMode` / `initLanguage` 的 system 解析或 `effective_language` 调用失败 ⇒ 保持旧语言 + 短提示/日志；设置已保存，下次启动生效。
+    - **语言行**：新增分段控件 CSS + 行描述「界面语言 / Interface language」；点击乐观高亮、保存失败回弹。
+    - **`formatDuration` 形态**：`formatDecimalMinutes` / `formatHours` / `formatSeconds` 分开；负数 clamp；`hm` 固定两段规则写测试。
+    - **`initLanguage` 优化**：注入 locale 已解析时跳过重复 `effective_language`；`t()` 缺 key 回退 zh/key。
+    - **`CapsulePulse_plan.md`**：补多语言特性行（README 已在 `.15`）。
+    - **`AGENTS.md:75` / `release/README.md:36`**：「设置板七行」改「八行（+ 语言行）」，随包说明同步。
+    - **`HoverSummary.label`（Rust 文案）**：`未在岗 / 暂下班 / 本班 / 1st 加班 / 2nd 加班` 由 Rust 生成，前端无法 `t()`；改为 `label_key`（`hover.notClockedIn` / `hover.paused` / `hover.shift` / `hover.overtime1` / `hover.overtime2`），`TrayHover` 用 `t(label_key)`；`hover.rs` 测试、`ui/types.ts` 同步。
+
+### 四、确认项与 P1/P2 落点（2026-12-06）
+
+| 类别 | 项                                             | 落点            |
+| ---- | ---------------------------------------------- | --------------- |
+| 确认 | TimerCard 日期卡保留英文风格                   | 三.1            |
+| 确认 | 时长固定两段 / `fmtHM` 补零                    | 三.2            |
+| 确认 | 语言行底部、分段、短标签                       | 三.3            |
+| 确认 | 错误短文案 + console                           | 三.4            |
+| 确认 | 首帧 C，失败回退 B                             | 三.5 / .12      |
+| 确认 | 30 秒系统语言监听                              | 三.6 / .13      |
+| 确认 | 繁体不做                                       | 三.7            |
+| 确认 | 英文简洁 + 颜文字                              | 三.8            |
+| 确认 | 星期两位 / Tray 标题 `CapsulePulse`            | 三.10 / .8 / .9 |
+| P1   | C/B 分支、主窗 `.focused(true)`、spike 范围    | .12             |
+| P1   | watcher `last` 初始化/切换                     | .13             |
+| P1   | 失败路径（system 解析 / `effective_language`） | .6 / .7         |
+| P1   | 语言行 CSS / 描述 / 乐观 UI                    | .7 / .9         |
+| P1   | `formatDuration` 三形态 + 负数/0 规则          | .14             |
+| P1   | 错误文案清单                                   | .14             |
+| P1   | TrayHover 重测抽函数、两窗标题                 | .8              |
+| P1   | `HoverSummary.label` Rust 文案 → `label_key`   | .8 / .10        |
+| P1   | 星期两位                                       | .9              |
+| P2   | `initLanguage` 跳过重复、`t()` 回退            | .5 / .6         |
+| P2   | `CapsulePulse_plan` / README / AGENTS          | .15             |
+| P2   | `i18n-scan` 范围/白名单                        | .15             |
+| P2   | 测试补口                                       | .10             |
+
+### 五、2026-12-06 验收记录
+
+用户目测三轮反馈已全落，签认「验收通过」：
+
+1. **三值卡标题**：英文 `Duty` / 中文「在岗」；三卡标题 SVG 统一 `viewBox="0 0 22 14"`、`width="22" height="14"`、文字 `x=11`（`ui/components/StatsView.vue`）。
+2. **英文文案精简**：按场景预算收短——设置标签 ≤18 / 设置说明 ≤26 / 文案条与错误 ≤24 / 统计卡 ≤8 / 托盘菜单 ≤16 / 按钮 ≤10；`ui/tests/i18n.spec.ts` 增英文长度预算断言（逐 key 最大长度，超限即回归）。
+3. **设置板固定八行无滚动**：`ui/src/styles/boards.css` 的 `#settings-board .board-glass` 由 `overflow-y: auto` 改 `overflow: hidden`；`ui/components/SettingsPanel.vue` 的 `.setting-row` 补 `min-height: 0`（flex 子项默认 `min-height: auto` 会被第 8 行语言控件撑出几像素）；`ui/style.css` 补页面级 `html, body { overflow: hidden; }` 与透明 `::-webkit-scrollbar-corner`（WebView2 透明窗下角块呈白块）。
+
+**live 验收**：release 版英文首帧无中文闪；设置板八行 + 语言行，点「中文」即时切换并落 `config.json`；重启保持；中文 / 英文设置板均八行完整、无滚动条 / 白角；三值卡 `Duty` 版面正常；用户目测签认。**门禁**：`cargo fmt` / `clippy -D warnings` / `cargo test`（239 lib + 1 集成）/ `cargo doc` 全绿；`prettier` / `vue-tsc` / `npm test`（13 文件 29 用例）/ `npm run build` 全绿。
+
+**发布**：v0.2.2 已发布（2026-12-06）；tag `v0.2.2` 由 GitHub Actions 自动构建并创建 Release（提交 `feat: V0.2.2.4`）。

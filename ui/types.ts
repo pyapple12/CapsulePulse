@@ -38,11 +38,16 @@ export const BATTERY_RED_RATIO = 0.25;
 /** PATCH006.4 电池黄阈值下限：黄 = max(30%, 1 − 基准/12) ⇒ 基准 ≥9h 时固定 30% */
 export const BATTERY_YELLOW_FLOOR = 0.3;
 
+/** 界面语言模式（PL030）：跟随系统 / 中文 / English */
+export type LanguageMode = "system" | "zh-CN" | "en-US";
+
 /** get/set_settings 命令参数与返回体（镜像 core/src/settings.rs ReminderSettings） */
 export interface ReminderSettings {
   threshold_min: number;
   sound_enabled: boolean;
   notify_enabled: boolean;
+  /** 界面语言（PL030） */
+  language: LanguageMode;
   /** 自动下班时长（小时），与 Rust 侧 **4–12** 校验一致 */
   workday_auto_out_hours: number;
   /** 窗口置顶（PL028.3；缺省关）：窗口恒在最前 */
@@ -125,10 +130,11 @@ export interface WorkdayTotal {
 }
 
 /** 托盘 hover 概览（镜像 core/src/hover.rs HoverSummary，PL028.1）：`single_line` = 未在岗
- * （悬浮窗只一行高）；否则三行——行①标签（互斥）+ 剩余、行②工作/休息、行③离提醒分钟数。 */
+ * （悬浮窗只一行高）；否则三行——行①文案 key（互斥）+ 剩余、行②工作/休息、行③离提醒分钟数。 */
 export interface HoverSummary {
   state: "off" | "on_duty" | "paused";
-  label: string;
+  /** PL030：Rust 只给 key（`hover.*`），前端 `t()` 渲染 */
+  label_key: string;
   remaining_secs: number | null;
   work_secs: number;
   rest_secs: number;

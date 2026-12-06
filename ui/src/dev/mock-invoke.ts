@@ -153,6 +153,7 @@ function routeCommand(cmd: string, args?: Record<string, unknown>): unknown {
         threshold_min: 50,
         sound_enabled: true,
         notify_enabled: true,
+        language: "system",
         workday_auto_out_hours: 8,
         always_on_top: false,
         snap_to_edge: true,
@@ -160,6 +161,9 @@ function routeCommand(cmd: string, args?: Record<string, unknown>): unknown {
         hotkey_toggle_timer: "Alt+Shift+P",
         window_pos: null, // FIX007.10：位置记忆为空（基座无真实窗口位置）
       } satisfies ReminderSettings;
+    /* PL030：DEV 基座固定返回中文（真解析在 Rust locale.rs） */
+    case "effective_language":
+      return args?.mode === "en-US" ? "en-US" : "zh-CN";
     /* PL028.2 录键：基座无注册能力，回显规范化串（真注册与冲突拒绝在 Rust 侧） */
     case "set_hotkey":
       return String(args?.combo ?? "");
@@ -168,7 +172,7 @@ function routeCommand(cmd: string, args?: Record<string, unknown>): unknown {
     case "tray_hover":
       return {
         state: "on_duty",
-        label: "本班",
+        label_key: "hover.shift",
         remaining_secs: 10_860,
         work_secs: 36_540,
         rest_secs: 0,

@@ -33,6 +33,7 @@
 - 🫧 **玻璃 UI** —— 平时纯 alpha 透明（失焦 30% 纱 / 聚焦 0% 桌面直透）；**打开统计板 / 设置板且窗口聚焦时**才启用系统毛玻璃背板；托盘悬浮卡 / 自绘右键菜单 / 确认框同为玻璃形态
 - 🛰 **常驻后台** —— 托盘常驻（悬停出今日概览卡、右键自绘菜单）+ 全局快捷键可自定义（显隐 / 状态切换，最多 3 键）+ 关闭最小化到托盘 + **不进任务栏**（只在托盘；`Alt+Shift+S` 或托盘左键唤回）+ 窗口置顶 / 贴边吸附 / 位置记忆
 - 🔔 **系统通知** —— 通知 + 提示音双通道（互不依赖降级）；绿色版也能署名 CapsulePulse 并带正式图标
+- 🌐 **中英双语** —— 界面 / 托盘菜单 / 悬浮卡 / 提醒通知统一中英切换（跟随系统或设置里手动选择）
 - 🎒 **绿色便携** —— 数据全部落在同级 `configs\` 与 `data\`（备份 / 迁移 = 拷走这两个文件夹）
 
 ### 📥 下载
@@ -151,6 +152,7 @@ A glassmorphic work-time board — clock in to open a day, in-session time count
 - 🫧 **Glass UI** — fully transparent by default (30 % veil when unfocused, 0 % — desktop straight through — when focused); the system frosted backdrop is used **only while a stats/settings board is open and the window is focused**; the tray hover card, custom right-click menu and dialogs share the same glass language
 - 🛰 **Tray-native** — lives in the tray (hover for a today overview card, right-click for a custom menu) + customisable global hotkeys (show-hide / state toggle, at most 3 keys) + closing hides it + **no taskbar entry** (tray-only; bring it back with Alt+Shift+S or a left-click on the tray icon) + always on top / snap to edge / position memory
 - 🔔 **System notification** — notification and chime as two independent channels (each degrades gracefully); even the portable build is signed as CapsulePulse with its real icon
+- 🌐 **Bilingual UI** — Chinese / English across the UI, tray menu, hover card and reminder notifications (follow the system or pick manually in settings)
 - 🎒 **Portable** — all data stays in `configs\` + `data\` beside the exe (backup/migrate = copy those two folders)
 
 ### 📥 Download

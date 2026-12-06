@@ -9,18 +9,25 @@ use tauri_plugin_notification::NotificationExt;
 
 use super::session::ReminderDecision;
 use super::{lock, poison, AppContext, CommandError};
+use crate::locale::Locale;
 use crate::reminder::ReminderConfig;
 use crate::session::Clock;
 use crate::settings::ReminderSettings;
 
 /// 提醒文案（PATCH012.8 用户定案）：**首次**带阈值分钟数、**重发**不带数值（换句式）。
 /// 纯函数 ⇒ 单测直测；系统通知正文与 `reminder-due` 事件 payload 共用同一份文案（单一来源）。
-pub(super) fn reminder_text(refire: bool, threshold_min: u32) -> String {
-    const PREFIX: &str = "～旦_(´ー｀*) CHILL，";
-    if refire {
-        format!("{PREFIX}还没休息吗？快休息！")
-    } else {
-        format!("{PREFIX}连续工作 {threshold_min} 分钟，快休息！")
+pub(super) fn reminder_text(locale: Locale, refire: bool, threshold_min: u32) -> String {
+    const PREFIX_ZH: &str = "～旦_(´ー｀*) CHILL，";
+    const PREFIX_EN: &str = "～旦_(´ー｀*) CHILL, ";
+    match (locale, refire) {
+        (Locale::ZhCn, true) => format!("{PREFIX_ZH}还没休息吗？快休息！"),
+        (Locale::ZhCn, false) => {
+            format!("{PREFIX_ZH}连续工作 {threshold_min} 分钟，快休息！")
+        }
+        (Locale::EnUs, true) => format!("{PREFIX_EN}Still working? Take a break!"),
+        (Locale::EnUs, false) => {
+            format!("{PREFIX_EN}Worked {threshold_min} min straight — take a break!")
+        }
     }
 }
 
@@ -31,7 +38,7 @@ pub(super) fn deliver_reminder(
     app: &AppHandle,
     decision: ReminderDecision,
 ) -> Result<(), CommandError> {
-    let text = reminder_text(decision.refire, decision.threshold_min);
+    let text = reminder_text(decision.language, decision.refire, decision.threshold_min);
     if decision.notify_enabled {
         send_notification(app, &text);
     }
@@ -65,7 +72,7 @@ pub(super) fn reminder_check_inner<C: Clock>(
     ctx: &AppContext<C>,
 ) -> Result<Option<ReminderDecision>, CommandError> {
     let segment = lock(ctx)?.segment_secs();
-    let (threshold_min, notify_enabled, fire_now, refire) = {
+    let (threshold_min, notify_enabled, fire_now, refire, language) = {
         let settings = poison("设置", ctx.settings.lock())?;
         let config = ReminderConfig::from_minutes(settings.threshold_min);
         let mut fire = poison("提醒", ctx.fire.lock())?;
@@ -77,12 +84,14 @@ pub(super) fn reminder_check_inner<C: Clock>(
             settings.notify_enabled,
             should,
             was_fired,
+            crate::locale::resolve(&settings.language),
         )
     };
     Ok(fire_now.then_some(ReminderDecision {
         threshold_min,
         refire,
         notify_enabled,
+        language,
     }))
 }
 
@@ -113,6 +122,58 @@ pub(crate) fn spawn_reminder_watcher(app: &AppHandle) {
                 &EVAL_FAIL_LOGGED,
                 &format!("提醒评估失败（后续同类失败不再重复记录）：{err}"),
             ),
+        }
+    });
+}
+
+/// 语言守候单步纯判据（PL030）：返回 `(下一 last, 是否广播)`。
+/// 非 system ⇒ 清空；system + last 缺失 ⇒ 记当前、不广播（刚切到 system 时前端已应用）；
+/// system + last 不同 ⇒ 记当前、广播；system + last 相同 ⇒ 保持、不广播。
+fn locale_watch_step(mode: &str, last: Option<Locale>, current: Locale) -> (Option<Locale>, bool) {
+    if mode != "system" {
+        return (None, false);
+    }
+    match last {
+        None => (Some(current), false),
+        Some(prev) if prev != current => (Some(current), true),
+        Some(_) => (last, false),
+    }
+}
+
+/// 30 秒系统语言守候（PL030）：仅 `system` 模式轮询 `system_locale`，变化广播
+/// `language-changed`；失败只记一次（热循环纪律）。非 Windows 的 `LANG` 进程内不变，等价 no-op。
+pub(crate) fn spawn_locale_watcher(app: &AppHandle) {
+    static WATCH_FAIL_LOGGED: AtomicBool = AtomicBool::new(false);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut last = match app.state::<AppContext>().settings.lock() {
+            Ok(settings) if settings.language == "system" => Some(crate::locale::system_locale()),
+            _ => None,
+        };
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            let ctx = app.state::<AppContext>();
+            let mode = match ctx.settings.lock() {
+                Ok(settings) => settings.language.clone(),
+                Err(err) => {
+                    crate::warn_diag_once(
+                        &WATCH_FAIL_LOGGED,
+                        &format!("语言守候：设置锁中毒（跳过本轮）：{err:?}"),
+                    );
+                    continue;
+                }
+            };
+            let current = crate::locale::system_locale();
+            let (next, should_emit) = locale_watch_step(&mode, last, current);
+            last = next;
+            if should_emit {
+                if let Err(err) = app.emit("language-changed", current.as_tag()) {
+                    crate::warn_diag_once(
+                        &WATCH_FAIL_LOGGED,
+                        &format!("语言守候：事件发送失败（后续同类失败不再重复记录）：{err}"),
+                    );
+                }
+            }
         }
     });
 }
@@ -220,10 +281,38 @@ pub fn set_settings(
     handle: State<'_, AppContext>,
     settings: ReminderSettings,
 ) -> Result<(), CommandError> {
+    let previous_language = poison("设置", handle.settings.lock())?.language.clone();
     set_settings_inner(&handle, &settings)?;
     apply_always_on_top(&app, &handle);
     crate::sync_prefs_ui(&app);
+    if previous_language != settings.language {
+        emit_language_changed(&app, &handle);
+    }
     Ok(())
+}
+
+/// 广播界面语言（PL030）：`language-changed` 载荷 = 已解析的 BCP-47 标签。
+pub(crate) fn emit_language_changed<C: Clock>(app: &AppHandle, ctx: &AppContext<C>) {
+    let tag = match ctx.settings.lock() {
+        Ok(settings) => crate::locale::resolve(&settings.language).as_tag(),
+        Err(err) => {
+            crate::warn_diag(&format!("language-changed 读取失败（跳过广播）：{err:?}"));
+            return;
+        }
+    };
+    if let Err(err) = app.emit("language-changed", tag) {
+        crate::warn_diag(&format!("language-changed 事件发送失败：{err}"));
+    }
+}
+
+/// 解析界面语言（PL030）：`system` 走系统解析，显式值原样返回；非法严格报错。
+#[tauri::command]
+pub fn effective_language(mode: String) -> Result<String, CommandError> {
+    if matches!(mode.as_str(), "system" | "zh-CN" | "en-US") {
+        Ok(crate::locale::resolve(&mode).as_tag().to_string())
+    } else {
+        Err(CommandError::InvalidLanguage(mode))
+    }
 }
 
 /// 窗口偏好项（PL028.3）：托盘右键菜单与设置面板双入口共用的开关标识。
@@ -488,6 +577,7 @@ mod tests {
             threshold_min: 30,
             sound_enabled: false,
             notify_enabled: true,
+            language: "system".to_string(),
             workday_auto_out_hours: 9,
             always_on_top: false,
             snap_to_edge: true,
@@ -505,6 +595,7 @@ mod tests {
             threshold_min: 0,
             sound_enabled: true,
             notify_enabled: true,
+            language: "system".to_string(),
             workday_auto_out_hours: 8,
             always_on_top: false,
             snap_to_edge: true,
@@ -628,16 +719,45 @@ mod tests {
         assert_eq!(after.threshold_min, 50, "阈值未被改动");
     }
 
-    /// PATCH012.8（用户定案）：提醒文案——**首次**带阈值分钟数、**重发**换句式（不带数值）。
+    /// PATCH012.8 / PL030：提醒文案——首次带阈值、重发换句式；中英两套逐字断言。
     #[test]
     fn reminder_text_first_vs_refire() {
         assert_eq!(
-            reminder_text(false, 50),
+            reminder_text(Locale::ZhCn, false, 50),
             "～旦_(´ー｀*) CHILL，连续工作 50 分钟，快休息！"
         );
         assert_eq!(
-            reminder_text(true, 50),
+            reminder_text(Locale::ZhCn, true, 50),
             "～旦_(´ー｀*) CHILL，还没休息吗？快休息！"
+        );
+        assert_eq!(
+            reminder_text(Locale::EnUs, false, 50),
+            "～旦_(´ー｀*) CHILL, Worked 50 min straight — take a break!"
+        );
+        assert_eq!(
+            reminder_text(Locale::EnUs, true, 50),
+            "～旦_(´ー｀*) CHILL, Still working? Take a break!"
+        );
+    }
+
+    /// PL030：语言守候只在 system 模式且语言真的变化时广播。
+    #[test]
+    fn locale_watch_step_only_emits_on_system_change() {
+        assert_eq!(
+            locale_watch_step("zh-CN", Some(Locale::EnUs), Locale::ZhCn),
+            (None, false)
+        );
+        assert_eq!(
+            locale_watch_step("system", None, Locale::ZhCn),
+            (Some(Locale::ZhCn), false)
+        );
+        assert_eq!(
+            locale_watch_step("system", Some(Locale::EnUs), Locale::ZhCn),
+            (Some(Locale::ZhCn), true)
+        );
+        assert_eq!(
+            locale_watch_step("system", Some(Locale::ZhCn), Locale::ZhCn),
+            (Some(Locale::ZhCn), false)
         );
     }
 

@@ -12,6 +12,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 
 import type { HotkeyAction, ReminderSettings } from "../types";
+import { t, type LanguageMode, type MessageKey } from "../src/i18n";
 // FIX006.16 / FIX008.6：自动下班区间与提醒阈值（下限 / 上限 / 默认）一律与后端同源（镜像常量，勿再写裸字面量）
 import {
   AUTO_OUT_MIN_HOURS,
@@ -52,6 +53,37 @@ const emit = defineEmits<{
 /** 布尔设置项键（三路：提醒通知 / 窗口置顶 / 贴边吸附）——回弹回写与切换上抛共用。
  * PATCH009.3 起"提醒声音 + 系统通知"合并为「提醒通知」一行一开关（控两字段），不再单列声音键。 */
 type BooleanSettingKey = "notify_enabled" | "always_on_top" | "snap_to_edge";
+
+/** 语言行选项（短标签：System / 中文 / EN；用户 2026-12-06 定案）。 */
+const languageOptions: Array<{ value: LanguageMode; label: MessageKey }> = [
+  { value: "system", label: "settings.languageSystem" },
+  { value: "zh-CN", label: "settings.languageZh" },
+  { value: "en-US", label: "settings.languageEn" },
+];
+
+/** 乐观回显：点击后先高亮，保存成功由 props 接管、失败由 error 回弹。 */
+const pendingLanguage = ref<LanguageMode | null>(null);
+const activeLanguage = computed(() => pendingLanguage.value ?? props.settings.language);
+watch(
+  () => props.settings.language,
+  () => {
+    pendingLanguage.value = null;
+  },
+);
+watch(
+  () => props.error,
+  (err) => {
+    if (err) {
+      pendingLanguage.value = null;
+    }
+  },
+);
+
+/** 语言切换：即时上抛整结构；父组件保存成功后 props 更新，失败由 error 回弹。 */
+function onLanguageChange(value: LanguageMode): void {
+  pendingLanguage.value = value;
+  emit("save", { ...props.settings, language: value });
+}
 
 const boardEl = ref<HTMLElement | null>(null);
 
@@ -276,7 +308,7 @@ function displayHotkey(combo: string): string {
  * 不可见量宽占位与 SVG 矢量文字两处共用同一函数，保证两者尺寸逐字一致。 */
 function hotkeyLabel(action: HotkeyAction): string {
   if (recording.value === action) {
-    return "录制中…";
+    return t("settings.recording");
   }
   const combo =
     action === "toggle_visible"
@@ -308,10 +340,10 @@ watch(
     <div class="board-glass sheet">
       <div class="setting-row inline">
         <div>
-          <p class="setting-name">提醒阈值（分钟）</p>
+          <p class="setting-name">{{ t("settings.threshold") }}</p>
           <!-- PATCH010.8：铃响后本段锁定（暂停后可改）；下限随本段时长动态收窄 -->
           <p class="setting-desc">
-            {{ thresholdLocked ? "本段已触发提醒，暂停后可改" : "连续工作达到阈值提醒休息" }}
+            {{ thresholdLocked ? t("settings.thresholdLocked") : t("settings.thresholdDesc") }}
           </p>
         </div>
         <!-- PATCH010：与「自动下班」同款步进器（同款 SVG 按钮 + 同款数值字号），中间换成**可手打**
@@ -319,7 +351,7 @@ watch(
         <div class="stepper">
           <button
             class="stepper-btn"
-            aria-label="减少"
+            :aria-label="t('settings.decrease')"
             type="button"
             :disabled="thresholdLocked || settings.threshold_min <= thresholdFloor"
             @pointerdown="onStepDown(-1)"
@@ -339,14 +371,14 @@ watch(
             :max="THRESHOLD_RANGE_MAX"
             :disabled="thresholdLocked"
             :value="settings.threshold_min"
-            aria-label="提醒阈值（分钟）"
+            :aria-label="t('settings.threshold')"
             @pointerenter="onInputEnter"
             @pointerleave="onInputLeave"
             @change="onThresholdChange"
           />
           <button
             class="stepper-btn"
-            aria-label="增加"
+            :aria-label="t('settings.increase')"
             type="button"
             :disabled="thresholdLocked || settings.threshold_min >= THRESHOLD_RANGE_MAX"
             @pointerdown="onStepDown(1)"
@@ -363,8 +395,8 @@ watch(
       </div>
       <div class="setting-row inline">
         <div>
-          <p class="setting-name">提醒通知</p>
-          <p class="setting-desc">达到阈值发送系统通知并播放提示音</p>
+          <p class="setting-name">{{ t("settings.notify") }}</p>
+          <p class="setting-desc">{{ t("settings.notifyDesc") }}</p>
         </div>
         <label class="switch">
           <input
@@ -378,19 +410,19 @@ watch(
       </div>
       <div class="setting-row inline">
         <div>
-          <p class="setting-name">自动下班（小时）</p>
+          <p class="setting-name">{{ t("settings.autoOut") }}</p>
           <p class="setting-desc">
             {{
               autoOutLocked
-                ? "今日已开启上班，明日上班前可改"
-                : `上限 ${AUTO_OUT_MIN_HOURS}~${OVERTIME_CAP_HOURS} 小时`
+                ? t("settings.autoOutLocked")
+                : t("settings.autoOutRange", { min: AUTO_OUT_MIN_HOURS, max: OVERTIME_CAP_HOURS })
             }}
           </p>
         </div>
         <div class="stepper">
           <button
             class="stepper-btn"
-            aria-label="减少"
+            :aria-label="t('settings.decrease')"
             type="button"
             :disabled="
               onDuty || autoOutLocked || settings.workday_auto_out_hours <= AUTO_OUT_MIN_HOURS
@@ -405,7 +437,7 @@ watch(
           <span class="stepper-value">{{ settings.workday_auto_out_hours }}</span>
           <button
             class="stepper-btn"
-            aria-label="增加"
+            :aria-label="t('settings.increase')"
             type="button"
             :disabled="
               onDuty || autoOutLocked || settings.workday_auto_out_hours >= OVERTIME_CAP_HOURS
@@ -422,8 +454,8 @@ watch(
       <!-- PL028.3：窗口偏好两行（设计稿无此两行，有意补口；与托盘右键菜单双入口） -->
       <div class="setting-row inline">
         <div>
-          <p class="setting-name">窗口置顶</p>
-          <p class="setting-desc">窗口恒在最前</p>
+          <p class="setting-name">{{ t("settings.alwaysOnTop") }}</p>
+          <p class="setting-desc">{{ t("settings.alwaysOnTopDesc") }}</p>
         </div>
         <label class="switch">
           <input
@@ -437,8 +469,8 @@ watch(
       </div>
       <div class="setting-row inline">
         <div>
-          <p class="setting-name">贴边吸附</p>
-          <p class="setting-desc">拖动松手自动贴边停驻</p>
+          <p class="setting-name">{{ t("settings.snap") }}</p>
+          <p class="setting-desc">{{ t("settings.snapDesc") }}</p>
         </div>
         <label class="switch">
           <input
@@ -453,7 +485,7 @@ watch(
       <!-- PL028.2：两条全局热键（录键交互抄 CT；设计稿无此两行，有意补口） -->
       <div class="setting-row inline">
         <div>
-          <p class="setting-name">显隐快捷键</p>
+          <p class="setting-name">{{ t("settings.hotkeyVisible") }}</p>
           <!-- PATCH010.4（用户定案）：录键失败**顶替**说明文字（不加行、行高不变），红色短标签；
                优先级 = 失败 > 录制中 > 说明；10s 后由父组件清空自动换回 -->
           <p
@@ -465,8 +497,8 @@ watch(
               hotkeyError?.action === "toggle_visible"
                 ? hotkeyError.message
                 : recording === "toggle_visible"
-                  ? "按下新组合键（Esc 取消）"
-                  : "全局唤起 / 收起主窗"
+                  ? t("settings.hotkeyVisibleRecording")
+                  : t("settings.hotkeyVisibleDesc")
             }}
           </p>
         </div>
@@ -490,7 +522,7 @@ watch(
       </div>
       <div class="setting-row inline">
         <div>
-          <p class="setting-name">状态快捷键</p>
+          <p class="setting-name">{{ t("settings.hotkeyTimer") }}</p>
           <p
             class="setting-desc"
             :class="{ 'setting-desc-fail': hotkeyError?.action === 'toggle_timer' }"
@@ -500,8 +532,8 @@ watch(
               hotkeyError?.action === "toggle_timer"
                 ? hotkeyError.message
                 : recording === "toggle_timer"
-                  ? "按下新组合键（Esc 取消）"
-                  : "全局切换工作 / 休息"
+                  ? t("settings.hotkeyVisibleRecording")
+                  : t("settings.hotkeyTimerDesc")
             }}
           </p>
         </div>
@@ -521,19 +553,40 @@ watch(
           </svg>
         </button>
       </div>
+      <!-- PL030：语言行（第八行，最底部；三态短标签 System / 中文 / EN） -->
+      <div class="setting-row inline">
+        <div>
+          <p class="setting-name">{{ t("settings.language") }}</p>
+          <p class="setting-desc">{{ t("settings.languageDesc") }}</p>
+        </div>
+        <div class="lang-seg" role="group" :aria-label="t('settings.language')">
+          <button
+            v-for="opt in languageOptions"
+            :key="opt.value"
+            type="button"
+            :class="{ active: activeLanguage === opt.value }"
+            :aria-pressed="activeLanguage === opt.value"
+            @click="onLanguageChange(opt.value)"
+          >
+            {{ t(opt.label) }}
+          </button>
+        </div>
+      </div>
       <p v-if="error" class="save-error" role="alert">{{ error }}</p>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* PATCH009.4（用户 2026-10-16 定案）：七行为当前版本全部设置 ⇒ 行距**回到设计值 6px**
+/* PATCH009.4（用户 2026-10-16 定案）：八行为当前版本全部设置 ⇒ 行距**回到设计值 6px**
    （九行时代的 4px 挤压退役）；**每行 `flex: 1` 等分板内可用高**（铺满、节奏均匀；行内
    `align-items: center` 垂直居中由 `boards.css` 提供）；行高由等分自动决定（不另设 `min-height`）；
-   PATCH010.4 起保存失败文案**绝对定位浮在板底**（不占文档流）⇒ 出错也不再挤动这七行；
-   **设置行之间不再有任何分隔线**（`.setting-row + .setting-row` 的 border 规则已删）。 */
+   PATCH010.4 起保存失败文案**绝对定位浮在板底**（不占文档流）⇒ 出错也不再挤动这八行；
+   **设置行之间不再有任何分隔线**（`.setting-row + .setting-row` 的 border 规则已删）。
+   PL030：补 `min-height: 0` 允许 8 行压进 332px（flex 默认 min-height:auto 会被内容撑出滚动条）。 */
 #settings-board .setting-row {
   flex: 1;
+  min-height: 0;
   padding: 6px 0;
 }
 /* 板内 flex 纵列：行等分可用高；`safe center` 兜底（内容超高时退化为顶排可滚、不裁顶） */
@@ -692,5 +745,26 @@ watch(
 .setting-desc-fail {
   color: #b42318;
   opacity: 1;
+}
+/* PL030 语言行：三态短标签分段（底部第八行；10px 字号保证 System/中文/EN 在 272px 内放下） */
+#settings-board .lang-seg {
+  display: flex;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+}
+#settings-board .lang-seg button {
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 10px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+#settings-board .lang-seg button.active {
+  background: rgba(255, 255, 255, 0.2);
 }
 </style>

@@ -4,6 +4,8 @@
  * glass.css :has(.overlay) 内容自雾化依赖该祖先关系（WebView2 透明窗 backdrop-filter 不渲染，
  * CT 技法：被盖内容 filter blur + 板上黑纱由 glass.css 差异档承担）。
  * PL025.8：文案与附注可覆盖（自动下班确认框复用同形态：倒计时 + 下班/加班）。 */
+import { t } from "../src/i18n";
+
 // PL028.4：`cancelVisible` **必须给缺省值**——Vue 对 Boolean 型 prop 的缺省铸造是 `false`，
 // 不传即 false ⇒ `v-if="cancelVisible !== false"` 恒假、取消按钮永不渲染（与本注释"缺省可见"相反）
 withDefaults(
@@ -36,9 +38,11 @@ const emit = defineEmits<{ confirm: []; cancel: [] }>();
       <p v-if="note">{{ note }}</p>
       <!-- PL028.4：按钮顺序按用户定案 = **确认在左、取消在右**（有意偏离 design 的"取消/确认"） -->
       <div class="acts">
-        <button class="ok" type="button" @click="emit('confirm')">{{ okText ?? "确认" }}</button>
+        <button class="ok" type="button" @click="emit('confirm')">
+          {{ okText ?? t("confirm.ok") }}
+        </button>
         <button v-if="cancelVisible !== false" type="button" @click="emit('cancel')">
-          {{ cancelText ?? "取消" }}
+          {{ cancelText ?? t("confirm.cancel") }}
         </button>
       </div>
     </div>

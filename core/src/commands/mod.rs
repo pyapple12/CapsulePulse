@@ -152,6 +152,9 @@ pub enum CommandError {
     /// 单日明细的日期偏移越界（合法范围 ±366 日）。
     #[error("日期偏移非法：{0}（应为 -366–366）")]
     InvalidOffset(i64),
+    /// 界面语言非法（PL030：`effective_language` 只接受 system / zh-CN / en-US）。
+    #[error("界面语言非法：{0}（应为 system / zh-CN / en-US）")]
+    InvalidLanguage(String),
     /// 事件发送失败（提醒通道不可用）。
     #[error("事件发送失败：{0}")]
     Event(String),

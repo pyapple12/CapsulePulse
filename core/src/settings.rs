@@ -31,6 +31,9 @@ pub struct ReminderSettings {
     /// 系统通知开关。
     #[serde(default = "default_true")]
     pub notify_enabled: bool,
+    /// 界面语言（PL030）：`system` 跟随系统 / `zh-CN` 中文 / `en-US` English。
+    #[serde(default = "default_language")]
+    pub language: String,
     /// 自动下班时长（小时，4–12）：在岗满 N 小时未手动下班则按"上班 + N"回填下班
     /// （PL005.4；serde default 使旧 config.json 无此字段时自动补 8，首启即开箱可用；
     /// PL025.5 收窄到 4–12，与设置板 stepper 口径统一）。
@@ -79,6 +82,10 @@ fn default_auto_out_hours() -> u32 {
     crate::workday::AUTO_OUT_DEFAULT_HOURS
 }
 
+fn default_language() -> String {
+    "system".to_string()
+}
+
 fn default_hotkey_visible() -> String {
     "Alt+Shift+S".to_string()
 }
@@ -93,6 +100,7 @@ impl Default for ReminderSettings {
             threshold_min: default_threshold(),
             sound_enabled: default_true(),
             notify_enabled: default_true(),
+            language: default_language(),
             workday_auto_out_hours: default_auto_out_hours(),
             always_on_top: false,
             snap_to_edge: default_true(),
@@ -123,6 +131,11 @@ impl ReminderSettings {
                 got: self.workday_auto_out_hours,
                 min: crate::workday::AUTO_OUT_MIN_HOURS,
                 max: crate::workday::OVERTIME_CAP_HOURS,
+            });
+        }
+        if !matches!(self.language.as_str(), "system" | "zh-CN" | "en-US") {
+            return Err(SettingsError::InvalidLanguage {
+                got: self.language.clone(),
             });
         }
         Ok(())
@@ -175,6 +188,9 @@ pub enum SettingsError {
     /// FIX008.7：同上，区间数值带参（原为写死的「应为 4–12」）。
     #[error("自动下班小时数非法：{got}（应为 {min}–{max}）")]
     InvalidAutoOutHours { got: u32, min: u32, max: u32 },
+    /// 界面语言非法（合法值 `system` / `zh-CN` / `en-US`）。
+    #[error("界面语言非法：{got}（应为 system / zh-CN / en-US）")]
+    InvalidLanguage { got: String },
 }
 
 #[cfg(test)]
@@ -218,6 +234,40 @@ mod tests {
         let _ = std::fs::remove_file(&p);
     }
 
+    /// PL030：旧 config 缺 language 字段 → 回退 system（跟随系统）。
+    #[test]
+    fn missing_language_defaults_to_system() {
+        let p = temp_path("legacy-language");
+        std::fs::write(&p, r#"{"threshold_min":30}"#).unwrap();
+        let s = ReminderSettings::load(&p).unwrap();
+        assert_eq!(s.language, "system");
+        let _ = std::fs::remove_file(&p);
+    }
+
+    /// PL030：非法语言拒绝（严格错误策略，不静默回退）。
+    #[test]
+    fn invalid_language_rejected() {
+        let s = ReminderSettings {
+            language: "fr-FR".to_string(),
+            ..ReminderSettings::default()
+        };
+        assert!(s.validate().is_err());
+    }
+
+    /// PL030：language 保存 / 载入往返。
+    #[test]
+    fn language_roundtrip() {
+        let p = temp_path("language-roundtrip");
+        let s = ReminderSettings {
+            language: "en-US".to_string(),
+            ..ReminderSettings::default()
+        };
+        s.save(&p).unwrap();
+        let loaded = ReminderSettings::load(&p).unwrap();
+        assert_eq!(loaded.language, "en-US");
+        let _ = std::fs::remove_file(&p);
+    }
+
     /// FIX006.16：区间**两端由 `workday` 常量给出**——边界内放行、跨界拒绝。
     /// 用例随常量走（改 12/4 时本用例自动覆盖新边界，不再依赖裸字面量）。
     #[test]
@@ -248,6 +298,7 @@ mod tests {
             threshold_min: 50,
             sound_enabled: true,
             notify_enabled: true,
+            language: "system".to_string(),
             workday_auto_out_hours: 0,
             always_on_top: false,
             snap_to_edge: true,
@@ -263,6 +314,7 @@ mod tests {
             threshold_min: 50,
             sound_enabled: true,
             notify_enabled: true,
+            language: "system".to_string(),
             workday_auto_out_hours: 73,
             always_on_top: false,
             snap_to_edge: true,
@@ -291,6 +343,7 @@ mod tests {
             threshold_min: 30,
             sound_enabled: false,
             notify_enabled: true,
+            language: "system".to_string(),
             workday_auto_out_hours: 9,
             always_on_top: false,
             snap_to_edge: true,
@@ -305,6 +358,7 @@ mod tests {
             threshold_min: 0,
             sound_enabled: true,
             notify_enabled: true,
+            language: "system".to_string(),
             workday_auto_out_hours: 8,
             always_on_top: false,
             snap_to_edge: true,
@@ -328,6 +382,7 @@ mod tests {
             threshold_min: 42,
             sound_enabled: true,
             notify_enabled: false,
+            language: "system".to_string(),
             workday_auto_out_hours: 6,
             always_on_top: false,
             snap_to_edge: true,

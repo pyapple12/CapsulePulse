@@ -8,18 +8,7 @@
     "beforeBuildCommand": "npm run build"
   },
   "app": {
-    "windows": [
-      {
-        "title": "CapsulePulse",
-        "width": 300,
-        "height": 400,
-        "resizable": false,
-        "transparent": true,
-        "decorations": false,
-        "skipTaskbar": true,
-        "shadow": false
-      }
-    ]
+    "windows": []
   },
   "bundle": {
     "active": true,

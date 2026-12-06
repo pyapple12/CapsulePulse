@@ -72,7 +72,7 @@ ui/               # Vue 前端（展示层）
   components/         # 计时页与浮板
     TimerCard.vue     # 大计时器 + 表盘 + 沙漏 + 电池 + 打卡 pill（未上班置灰）
     StatsView.vue     # 统计板：时间图谱 + 三值 + 段明细 + 周卡 + 前后日翻看（PL005）
-    SettingsPanel.vue # 设置板七行（PL019 重装；PATCH009/PATCH010 整定）
+    SettingsPanel.vue # 设置板八行（+ 语言行；PL019 重装；PATCH009/PATCH010 整定）
     ConfirmModal.vue  # 玻璃确认框（打卡双向确认，PL005）
   src/
     components/       # 独立窗口件：TrayHover.vue（托盘悬浮卡）/ TrayMenu.vue（自绘右键菜单）
@@ -171,6 +171,7 @@ y.problems.md     # 问题与远期改进备忘录（只增不删、编号递增
 - **格式化自动化**：空格、缩进、引号、尾逗号等排版细节**以 rustfmt 与 prettier 输出为准**，不手工对齐；普通字符串双引号（TS 由 prettier 配置保证）
 - **路径处理**：Rust 强制使用 `std::path::Path` / `PathBuf`，禁止手拼字符串路径；运行时数据目录经 dirs crate / 配置解析，禁止硬编码机器路径；TS 使用 `path.join` / `URL`，禁止字符串拼接路径
 - **临时文件**：所有临时生成的脚本/文件必须写入项目根目录下的 `.temp/` 文件夹（gitignore），禁止散落在源码目录
+- **多语言文案（PL030）**：前端用户可见文案统一走 `ui/src/i18n.ts` 的 `t()`，禁止组件内硬编码中文；Rust 通知 / 悬浮卡文案走 `crate::locale` 与 `label_key`，语言模式存 `ReminderSettings.language`（`system` / `zh-CN` / `en-US`）；主窗配置单一来源 = `core/src/lib.rs`（`tauri.conf.json` 的 `app.windows` 为空，`initialization_script` 注入首帧语言）
 - **文件修改必须用 edit 工具**：修改既有文件（.rs/.ts/.vue/.md/.json/.toml）一律用 edit 的精确 oldString/newString 替换，禁止用 python -c 或 PowerShell 脚本做内容替换（易踩引号/缩进坑）；新建 .temp 探针脚本不受限
 - **版本双轨**：机器版本只存 `core/Cargo.toml` 的 `version`（三段式 X.Y.Z，Cargo 强制 semver，本项目单 crate 非 workspace）；对外正式文本**分两类**——**README 徽章用三段式**（值 = `Cargo.toml` 的 `version` 即时推进，链接指向 `releases` 页；照系列项目 CapsuleTODO 口径），**commit 标题与发布说明用四段式 `VX.Y.Z.R`**（前三段与 Cargo.toml 一致，第四段 R 为修订号，只随提交历史记录、不入任何配置文件；递增规则见"Commit 提交规范"）；`tauri.conf.json` 省略 version 字段（Tauri 回落读 Cargo.toml），`package.json` 的 version 为 npm 生态必填字段、不参与发布——豁免于单一来源，不派生不注入（对齐系列项目 FIX001.25 豁免先例）
 - **Shell 命令**：执行命令前先检测当前 shell（`echo $SHELL` 或检查系统），本机 Windows 环境；避免使用 Linux-only 或 PowerShell-only 工具，优先跨 shell 兼容命令
@@ -283,6 +284,7 @@ y.problems.md     # 问题与远期改进备忘录（只增不删、编号递增
 - **深浅色主题**：跟随系统（计划书 §4）；硬编码纯色会破坏主题感知，玻璃卡片用半透明 + 系统模糊适配两种主题
 - **Rust 学习曲线**（计划书 §8）：状态机/存储先写纯逻辑 + 单测、小步迭代；时间相关逻辑（跨零点、跨周）用注入时间源测试，禁止 sleep 等真实等待；Mutex/生命周期报错及时求助不硬扛
 - **Tauri 2 ACL 静默拒**：前端能力调用（事件 listen、`data-tauri-drag-region` 拖动、invoke 等）走 ACL 白名单，未授权时**静默失效、控制台零报错**（FIX008.20 更正：**本仓 `core:default` 已含 `core:event`**——`capabilities/default.json` 只声明 `core:default`，而前端 `listen` 实测可用；需单列的是 `core:window:allow-start-dragging`（window 默认集不含）。"listen 需补 `core:event`"是**旧依赖版本**的情形）；权限事实源 = 构建产物 `core/gen/schemas/acl-manifests.json`；新增前端能力调用后必须 live 验证功能生效，构建绿不代表功能可用。**新增第二个窗口必须同步 `core/capabilities/default.json` 的 `windows`**（PATCH007.1 实例：悬浮窗 `tray-hover` 未入列 ⇒ 其 `listen` 被静默拒 ⇒ 卡片数据冻结在首次取数；**自定义命令不经 ACL 故 `invoke` 照常通**，症状是"能显示、不更新"——这类"半通"最易误判为业务 bug）
+- **设置板八行固定无滚动**（PL030 验收，2026-12-06）：`#settings-board .board-glass` 必须 `overflow: hidden`，`.setting-row` 必须 `min-height: 0`——flex 子项默认 `min-height: auto` 会被第 8 行语言控件撑出几像素，`overflow-y: auto` 随即画滚动条（WebView2 透明窗右下角还会露出白色 scrollbar corner）；不要恢复 `auto`。
 - **DEV 基座无窗口拖拽层**（PATCH002.2 登记，2026-10-11）：`ui/src/dev/mock-invoke.ts` 的浏览器基座只有命令 mock，**没有窗口级 mousedown 拖拽层**——凡由拖拽白名单（`ui/App.vue` 的 `DRAG_INTERACTIVE`）吞掉点击引发的问题，在 DEV 基座里**必然复现不出**，四步实测全绿也判不了通过（实例：三段控件「工作/休息」是 `<label>` 未入列 → 按下即被 `startDragging` 抢走鼠标捕获、click 永不派发，表现为"按了没反应"；"重置"是 `<button>` 在列，故只有它能用）；此类交互必须 live 实机点击验证，DEV 只用来验前端状态与渲染（与上条同属"构建绿 ≠ 功能可用"）
 - **运行中 exe 锁文件**：调试运行 capsule-pulse.exe 期间 cargo build 无法覆盖产物（os error 5）——重建前先停运行实例（2026-09-08 实测）
 - **停旧实例后勿立即重启**（PATCH012 实测一次，2026-10-16；**2026-10-18 二次复现并补实测事实**）：`Stop-Process` 后仅约 2 秒就 `Start-Process` ⇒ 新实例**日志停在"启动：缓存中存在未闭合班（待对账）"**（setup 阻塞——主窗已由 builder 建好故 UI 正常渲染、命令层照常响应，阻塞点疑似第二窗 `tray-hover` 的 webview 创建：旧实例的 WebView2 进程/环境尚未完全退出）；等 **4 秒以上**重启即一切正常（日志立刻续上"启动恢复：无缝续"）。
