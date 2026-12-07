@@ -9,6 +9,7 @@ import type { DaySummary, WeekDay, WorkdayTotal } from "../types";
 import { formatDuration, hhmm } from "../format";
 import { locale, t, WEEKDAY_KEYS } from "../src/i18n";
 import { daySegments, type DaySegment } from "../src/day-segments";
+import { weekScale } from "../src/stats-baseline";
 import { useGlassBar } from "../src/use-glass-bar";
 const props = defineProps<{
   refreshKey: number;
@@ -30,6 +31,10 @@ const total = ref<WorkdayTotal>({
   work_secs: 0,
   rest_secs: 0,
   days: 0,
+  history_days: 0,
+  history_duty_secs: 0,
+  history_work_secs: 0,
+  history_rest_secs: 0,
   first_offset: null,
 });
 /** 拉取失败标记（PATCH010.5 用户定案）：统计板**不出现任何报错**（失败只进 console）；
@@ -531,10 +536,12 @@ const todayMmdd = computed(() => {
   return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 });
 
-/** 总日均（分钟）：全历史工作总和 ÷ 有数据天数（PL022；无数据为零） */
+/** 周日均工作（分钟）：已封口历史日工作总和 ÷ history_days（PL031 #15；无历史为零）。 */
 const avgWorkMin = computed(() =>
-  total.value.days > 0 ? total.value.work_secs / 60 / total.value.days : 0,
+  total.value.history_days > 0 ? total.value.history_work_secs / 60 / total.value.history_days : 0,
 );
+/** 是否有已封口历史日（决定周卡数字显示真实值还是 `—`）。 */
+const hasWorkHistory = computed(() => total.value.history_days > 0);
 
 function roundedTopRect(x: number, y: number, w: number, h: number, r: number): string {
   const rr = Math.min(r, h / 2, w / 2);
@@ -574,12 +581,11 @@ function renderWeek(): void {
     work: d.work_secs / 60,
     rest: (d.duty_secs - d.work_secs) / 60,
   }));
-  // PL026.1 尺度下限：分母取"当周峰值"与"总日均"的较大者——当周偏弱时柱整体变矮（相对总日均
-  // 的真实表达），均线也不再被夹到 100%（此前 min(100,…) 会让它顶格当"最高点"，看不出高出多少）
+  // PL031 #15：尺度 / 均线基准统一由 stats-baseline 决定——6h 只兜底无历史；
+  // 当周峰值 <= 均线时留 15% 顶部余量（有历史 + 周一空周 / 首日也不贴顶）。
   const weekPeak = Math.max(...days.map((d) => d.work + d.rest), 1);
-  // 均线取值（单位：**分**；本函数内快照一次，PATCH014.3 更名以免与 :701 的秒口径 computed 同名遮蔽）
-  const avgWorkMinValue = avgWorkMin.value;
-  const scaleMax = Math.max(weekPeak, avgWorkMinValue, 1);
+  const scale = weekScale(weekPeak, avgWorkMin.value, total.value.history_days);
+  const { scaleMax, avgLineMin, hasHistory } = scale;
 
   const W = svg.clientWidth;
   const H = svg.clientHeight;
@@ -608,19 +614,17 @@ function renderWeek(): void {
       inner += `<path class="seg rest" d="${roundedTopRect(x, y, 20, restH, r)}"/>`;
     }
   });
-  // 内容签名：查看周 + 逐柱总高 + **尺度**（总日均）变化才重建（避免每秒整层重建）。
-  // FIX011.15：柱高由 `scaleMax` 决定，而均线每次都会按新尺度写位置；签名缺尺度时
-  // "总日均变化（打卡/下班/30s 刷新）"会只动均线、不动柱 ⇒ 柱与均线尺度错配。
-  const sig = `${offset.value}|${days.map((d) => Math.round(d.work + d.rest)).join(",")}|${avgWorkMinValue.toFixed(3)}`;
+  // 内容签名：查看周 + **逐日 work/rest 秒值**（不能只放总高——#16 吸附会转移 work/rest 而总高不变）
+  // + 尺度 / 均线 / 是否有历史变化才重建（避免每秒整层重建）。
+  const sig = `${offset.value}|${week.value.map((d) => `${d.work_secs},${d.duty_secs - d.work_secs}`).join(";")}|${scaleMax.toFixed(3)}|${avgLineMin.toFixed(3)}|${hasHistory}`;
   if (sig !== weekSig) {
     weekSig = sig;
     bars.innerHTML = inner;
   }
 
-  // 均线（design 1:1；高度 = 总日均占尺度分母的比例——PL026.1 起分母 = max(当周峰值, 总日均)，
-  // 故不再需要越顶夹取；当周偏弱时均线自然成为最高点且高度真实可读）
+  // 均线（design 1:1；高度 = 均线基准占尺度分母的比例；无历史时用 6h 基线，留顶部余量）
   if (wcAvgLine.value) {
-    wcAvgLine.value.style.bottom = `${((avgWorkMinValue / scaleMax) * 100).toFixed(1)}%`;
+    wcAvgLine.value.style.bottom = `${((avgLineMin / scaleMax) * 100).toFixed(1)}%`;
   }
 
   // 选中环闪现：查看日偏移变化时触发（design flashSel 1:1）——
@@ -727,16 +731,16 @@ function pct(part: number): number {
   return duty > 0 ? Math.round((part / duty) * 100) : 0;
 }
 
-/** 三值各自的全历史平均（秒；分母 = 有数据天数，与总日均同口径） */
+/** 三值各自的历史平均（秒；分母 = 已封口历史日数；#15 今天/未闭合日不进分母） */
 const avgDuty = computed(() =>
-  total.value.days > 0 ? total.value.duty_secs / total.value.days : 0,
+  total.value.history_days > 0 ? total.value.history_duty_secs / total.value.history_days : 0,
 );
 const avgWork = computed(() =>
-  total.value.days > 0 ? total.value.work_secs / total.value.days : 0,
+  total.value.history_days > 0 ? total.value.history_work_secs / total.value.history_days : 0,
 );
-/** 休息的历史平均（秒；与 `avgWork` 同口径——分母 = 有数据天数） */
+/** 休息的历史平均（秒；与 `avgWork` 同口径——分母 = 已封口历史日数） */
 const avgRest = computed(() =>
-  total.value.days > 0 ? total.value.rest_secs / total.value.days : 0,
+  total.value.history_days > 0 ? total.value.history_rest_secs / total.value.history_days : 0,
 );
 
 /** 指示符三态（PL024.6 用户定案）：up 红 / down 绿 / eq 中性灰 / na 无数据 */
@@ -1159,7 +1163,9 @@ onUnmounted(() => {
             <div class="wc-head">
               <span class="wc-left">
                 <span class="wc-label">{{ t("stats.dailyAvg") }}</span>
-                <b class="wc-num">{{ fmtCN(avgWorkMin) }}</b>
+                <b class="wc-num">{{
+                  hasWorkHistory ? fmtCN(avgWorkMin) : t("stats.noHistory")
+                }}</b>
               </span>
               <!-- 与上周相比：后端暂无上周均值数据源，delta 行按设计结构占位（PL020 评估） -->
             </div>

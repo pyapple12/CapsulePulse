@@ -79,7 +79,7 @@ ui/               # Vue 前端（展示层）
     styles/           # 样式层（glass / topbar / timer / hourglass / stats / graph / boards / controls / glass-bar）
     dev/              # mock-invoke（无 Tauri 外壳时的 DEV 假 IPC 基座）
     title-particles.ts / use-glass-bar.ts / use-threshold-drag.ts # 视觉与交互件
-  types.ts            # IPC DTO 类型镜像（与 Rust serde 同源）；format.ts 展示格式化助手；main.ts 入口
+  types.ts            # IPC DTO 类型镜像（与 Rust serde 同源）；format.ts 展示格式化助手；i18n.ts 双语字典；stats-baseline.ts 周卡尺度/均线基线（PL031）；main.ts 入口
   tests/              # 前端测试（vitest + @vue/test-utils + jsdom；setup.ts 只补 jsdom 缺项如 ResizeObserver/matchMedia/document.timeline；`npm test`）
 configs/          # 程序读的固定参数与用户参数（预建占位，首个实体文件出现于设置持久化落地时）
 release/          # 发布目录（PATCH012）：release/README.md 入库（随包使用说明，中英双语 + 更新日志）；exe 与 zip 二进制 gitignore（由各版本构建产出、zip 走 GitHub Release 挂载）
@@ -256,6 +256,7 @@ m.milestone.md    # 版本里程碑与问题排期（y.problems 的版本归属�
 - **焦点联动分态纱事件失败维持前态**（FIX003.7 登记，2026-09-13；PL021.4 修订——DWM 背板随 CT 化退役，剩余适用面收窄为事件转发）：场景——窗口焦点切换时 window-focus 事件发送失败；降级行为——错误落诊断日志（data/pulse.log），纱态维持切换前状态；理由——分态纱为纯装饰层，运行时焦点事件不可中断主流程，下次焦点切换自动重试自愈。
 - **窗口框架整定失败维持前态**（PATCH001.3/PATCH001.5 登记，2026-10-11）：场景——setup 整定时 `DwmSetWindowAttribute` 返回非零 HRESULT 或取不到窗口句柄（① 激活描边隐藏 `DWMWA_BORDER_COLOR`；② 系统圆角 `DWMWA_WINDOW_CORNER_PREFERENCE`——Win10 无此属性属预期）；降级行为——错误落 dev 控制台（描边隐藏另落诊断日志 data/pulse.log；系统圆角**不落 diag**，免 Win10 每次启动写常驻噪音），窗口保持系统默认（聚焦态仍有一圈系统强调色描边 / 上角为方角），**不中断启动**；理由——窗口框架整定为纯装饰层，失败唯一后果是观感回退（计时/打卡/统计/提醒/托盘全不受影响），与上一条同一条纪律（装饰层不阻断主流程）。
 - **按天汇总与运行态心跳失败仅落档不阻断主流程**（PL027.3/PL027.7 登记，2026-10-13）：场景——`seal_days_inner` 滚动"已封口数据日"时失败（存储故障/锁中毒等）、`beat_inner` 写运行态缓存失败、或启动/下班后触发的那一轮失败；降级行为——错误落诊断日志（`data/pulse.log`），主流程（打卡/下班/统计读取）照常；理由——按天汇总与运行态缓存都是**加速/可重建层**（心跳由流水 + 动作即刻双写补足），可由流水随时重建（与"诊断日志写失败静默忽略"同一条纪律：加速层不得反噬业务）。
+- **days_rev 重建失败仅落档 + 统计现算**（PL031 登记，2026-12-07）：场景——`rebuild_days_for_rev` 清空 `days` / 重滚 / 写 `days_rev` 失败（存储故障 / 锁中毒 / IO）；`days_cache_valid` 的 `schema_get` 读取失败也按无效处理（只记一次）；降级行为——错误落诊断日志（`data/pulse.log`），`days_rev` 不置位，`days_cache_valid` 判无效后 `week_detail` / `workday_total` 用 `all_past_days` 全部过去日现算（不读旧 `days` 行；不能复用 `unsealed_past_days`），无效缓存下不每拍重试 rebuild，下次启动重试；理由——`days` 是派生加速层，不得因版本重建失败读旧口径或把用户挡在应用外（与上一条同纪律）。
 - **启动迁移失败仅落档不阻断**（FIX006.9 登记，2026-10-17）：场景——`migrate_on_start` 一次性迁移旧模型（`workdays`/`sessions` → `events` 单表）失败（旧库形态异常 / 校验不过 / 磁盘或锁故障）；降级行为——错误落诊断日志（`data/pulse.log`），**旧两表原样保留**、`model_version` 不置位，下次启动重试（迁移幂等，已迁过即跳过）；理由——新代码只读 `events` 流水、旧表留存无害，迁移是一次性后台动作，不得把用户挡在应用外（与"按天汇总与运行态心跳失败仅落档不阻断"同一条纪律：加速/迁移层不得反噬业务）。
 - **窗口控制与位置记忆失败仅日志不阻断**（PATCH001.2/PATCH001.4 登记，2026-10-11）：场景——① 隐藏失败（`window.hide()`；事件/托盘路径 = Alt+F4 / 托盘左键 / Alt+Shift+S）；② 位置记忆读失败（`outer_position` / 设置锁中毒）与写失败（config.json 落盘）；③ 落位失败（`set_position` / 显示器枚举失败）。降级行为——① 事件/托盘路径错误落诊断日志（data/pulse.log）+ dev 控制台后照常继续；② **双击标题路径不降级**：命令层把错误上抛给前端错误条（严格抛错主线）；③ 位置相关失败退化为"不记忆"或"回默认右上落位"。理由——窗口控制与位置记忆都是体验层，失败不应挡住"隐藏/退出"这类用户意图（与"退出前落库失败仍退出"同一条纪律）。
 

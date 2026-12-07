@@ -483,6 +483,32 @@ pub struct DaySummary {
     pub cap_reached: bool,
 }
 
+/// 短块吸附阈值（秒）：严格小于 60s 才合并；=60s 不合并（#16 用户定案）。
+const SHORT_BLOCK_MERGE_SECS: i64 = 60;
+
+/// 在单个 duty window 的 blocks 上吸附分钟级 blip（#16）：
+/// 连续三块 A,B,A（A 与 B 类型相反、B < 60s、首尾相接）⇒ B 并入 A、两块 A 连成一块；
+/// 级联到稳定。**调用方必须按窗口分别调用**，不得跨窗口合并。
+fn snap_short_blocks(blocks: &mut Vec<DayBlock>) {
+    let mut i = 1;
+    while i + 1 < blocks.len() {
+        let prev = blocks[i - 1];
+        let curr = blocks[i];
+        let next = blocks[i + 1];
+        let adjacent = prev.end == curr.start && curr.end == next.start;
+        let opposite = prev.kind == next.kind && curr.kind != prev.kind;
+        let short = curr.end - curr.start < SHORT_BLOCK_MERGE_SECS;
+        if adjacent && opposite && short {
+            blocks[i - 1].end = next.end;
+            blocks.drain(i..=i + 1);
+            // 回到前一位，允许 A,B,A,B,A 的短 B 继续被吸收（不跳过下一个 B）
+            i = i.saturating_sub(1).max(1);
+        } else {
+            i += 1;
+        }
+    }
+}
+
 /// 事件归约纯函数（PL025.6 窗口口径）：单日数据日的在岗窗口 + 事件流 → 三值 + 图谱区块
 /// （PL005 图表与三值唯一取数逻辑）。规则：**在岗窗口由调用方给定**——数据日 = 上班打卡日，
 /// 窗口由 `duty_windows_for_day` **从流水推出**（该数据日 `clock_in` 开窗、下班事件关窗；未关的末窗闭于 now；可多段 =
@@ -575,15 +601,16 @@ pub fn reduce_day(
             }
         }
         let mut cursor = ds;
+        let mut window_blocks: Vec<DayBlock> = Vec::new();
         for &(ws, we) in &merged {
             if ws > cursor {
-                summary.blocks.push(DayBlock {
+                window_blocks.push(DayBlock {
                     start: cursor,
                     end: ws,
                     kind: BlockKind::Rest,
                 });
             }
-            summary.blocks.push(DayBlock {
+            window_blocks.push(DayBlock {
                 start: ws,
                 end: we,
                 kind: BlockKind::Work,
@@ -591,12 +618,14 @@ pub fn reduce_day(
             cursor = we;
         }
         if de > cursor {
-            summary.blocks.push(DayBlock {
+            window_blocks.push(DayBlock {
                 start: cursor,
                 end: de,
                 kind: BlockKind::Rest,
             });
         }
+        snap_short_blocks(&mut window_blocks);
+        summary.blocks.extend(window_blocks);
     }
     let work_secs: i64 = summary
         .blocks
@@ -970,6 +999,153 @@ mod tests {
                 BlockKind::Rest
             ]
         );
+    }
+
+    /// #16：5s 休息被相邻工作吸收；在岗不变，work/rest 转移。
+    #[test]
+    fn snap_merges_short_rest_between_work() {
+        let windows = [(BASE_TS + 9 * HOUR, BASE_TS + 11 * HOUR)];
+        let events = [
+            ev(BASE_TS + 9 * HOUR, EventKind::SegmentStart),
+            ev(BASE_TS + 10 * HOUR, EventKind::SegmentEnd),
+            ev(BASE_TS + 10 * HOUR + 5, EventKind::SegmentStart),
+            ev(BASE_TS + 11 * HOUR, EventKind::SegmentEnd),
+        ];
+        let sum = reduce_day(&windows, &events, false);
+        assert_eq!(sum.duty_secs, 2 * HOUR);
+        assert_eq!(sum.work_secs, 2 * HOUR);
+        assert_eq!(sum.rest_secs, 0);
+        assert_eq!(sum.blocks.len(), 1);
+        assert_eq!(sum.blocks[0].kind, BlockKind::Work);
+        assert_eq!(sum.blocks[0].start, BASE_TS + 9 * HOUR);
+        assert_eq!(sum.blocks[0].end, BASE_TS + 11 * HOUR);
+    }
+
+    /// #16：5s 工作被相邻休息吸收（工作/休息对称）。
+    #[test]
+    fn snap_merges_short_work_between_rest() {
+        let windows = [(BASE_TS + 9 * HOUR, BASE_TS + 11 * HOUR)];
+        let events = [
+            ev(BASE_TS + 10 * HOUR, EventKind::SegmentStart),
+            ev(BASE_TS + 10 * HOUR + 5, EventKind::SegmentEnd),
+        ];
+        let sum = reduce_day(&windows, &events, false);
+        assert_eq!(sum.duty_secs, 2 * HOUR);
+        assert_eq!(sum.work_secs, 0);
+        assert_eq!(sum.rest_secs, 2 * HOUR);
+        assert_eq!(sum.blocks.len(), 1);
+        assert_eq!(sum.blocks[0].kind, BlockKind::Rest);
+        assert_eq!(sum.blocks[0].start, BASE_TS + 9 * HOUR);
+        assert_eq!(sum.blocks[0].end, BASE_TS + 11 * HOUR);
+    }
+
+    /// #16：恰好 60s 不合并。
+    #[test]
+    fn snap_keeps_exactly_sixty() {
+        let windows = [(BASE_TS + 9 * HOUR, BASE_TS + 11 * HOUR + 60)];
+        let events = [
+            ev(BASE_TS + 9 * HOUR, EventKind::SegmentStart),
+            ev(BASE_TS + 10 * HOUR, EventKind::SegmentEnd),
+            ev(BASE_TS + 10 * HOUR + 60, EventKind::SegmentStart),
+            ev(BASE_TS + 11 * HOUR + 60, EventKind::SegmentEnd),
+        ];
+        let sum = reduce_day(&windows, &events, false);
+        assert_eq!(sum.duty_secs, 2 * HOUR + 60);
+        assert_eq!(sum.work_secs, 2 * HOUR);
+        assert_eq!(sum.rest_secs, 60);
+        assert_eq!(sum.blocks.len(), 3);
+    }
+
+    /// #16：同秒相接的多个 duty window 不跨窗合并。
+    #[test]
+    fn same_second_windows_do_not_merge() {
+        let windows = [
+            (BASE_TS + 9 * HOUR, BASE_TS + 10 * HOUR),
+            (BASE_TS + 10 * HOUR, BASE_TS + 11 * HOUR),
+        ];
+        let events = [
+            ev(BASE_TS + 9 * HOUR, EventKind::SegmentStart),
+            ev(BASE_TS + 9 * HOUR + 59 * 60 + 55, EventKind::SegmentEnd),
+            ev(BASE_TS + 10 * HOUR, EventKind::SegmentStart),
+            ev(BASE_TS + 11 * HOUR, EventKind::SegmentEnd),
+        ];
+        let sum = reduce_day(&windows, &events, false);
+        assert_eq!(sum.duty_secs, 2 * HOUR);
+        assert_eq!(sum.work_secs, 2 * HOUR - 5);
+        assert_eq!(sum.rest_secs, 5);
+        assert_eq!(sum.blocks.len(), 3);
+        assert_eq!(sum.blocks[0].kind, BlockKind::Work);
+        assert_eq!(sum.blocks[1].kind, BlockKind::Rest);
+        assert_eq!(sum.blocks[2].kind, BlockKind::Work);
+    }
+
+    /// #16：首块 / 尾块不吸收（缺一侧同类邻居）。
+    #[test]
+    fn snap_does_not_absorb_first_last() {
+        let windows = [(BASE_TS + 9 * HOUR, BASE_TS + 10 * HOUR)];
+        let events = [
+            ev(BASE_TS + 9 * HOUR, EventKind::SegmentStart),
+            ev(BASE_TS + 9 * HOUR + 5, EventKind::SegmentEnd),
+        ];
+        let sum = reduce_day(&windows, &events, false);
+        assert_eq!(sum.duty_secs, HOUR);
+        assert_eq!(sum.work_secs, 5);
+        assert_eq!(sum.rest_secs, HOUR - 5);
+        assert_eq!(sum.blocks.len(), 2, "首块工作 5s + 尾块休息不吸收");
+    }
+
+    /// #16：未闭合末块不吸收（末块短休息缺下一侧同类邻居）。
+    #[test]
+    fn snap_keeps_open_tail() {
+        let windows = [(BASE_TS + 9 * HOUR, BASE_TS + 10 * HOUR)];
+        let events = [
+            ev(BASE_TS + 9 * HOUR, EventKind::SegmentStart),
+            ev(BASE_TS + 9 * HOUR + 59 * 60 + 55, EventKind::SegmentEnd),
+        ];
+        let sum = reduce_day(&windows, &events, true);
+        assert_eq!(sum.duty_secs, HOUR);
+        assert_eq!(sum.work_secs, HOUR - 5);
+        assert_eq!(sum.rest_secs, 5);
+        assert_eq!(sum.blocks.len(), 2);
+        assert_eq!(sum.duty_ended_at, None);
+    }
+
+    /// #16：A,B,A,B,A 多个短 B 级联合并到稳定。
+    #[test]
+    fn snap_cascades() {
+        let windows = [(BASE_TS + 9 * HOUR, BASE_TS + 12 * HOUR)];
+        let events = [
+            ev(BASE_TS + 9 * HOUR, EventKind::SegmentStart),
+            ev(BASE_TS + 10 * HOUR, EventKind::SegmentEnd),
+            ev(BASE_TS + 10 * HOUR + 5, EventKind::SegmentStart),
+            ev(BASE_TS + 11 * HOUR, EventKind::SegmentEnd),
+            ev(BASE_TS + 11 * HOUR + 5, EventKind::SegmentStart),
+            ev(BASE_TS + 12 * HOUR, EventKind::SegmentEnd),
+        ];
+        let sum = reduce_day(&windows, &events, false);
+        assert_eq!(sum.duty_secs, 3 * HOUR);
+        assert_eq!(sum.work_secs, 3 * HOUR);
+        assert_eq!(sum.rest_secs, 0);
+        assert_eq!(sum.blocks.len(), 1);
+        assert_eq!(sum.blocks[0].kind, BlockKind::Work);
+        assert_eq!(sum.blocks[0].start, BASE_TS + 9 * HOUR);
+        assert_eq!(sum.blocks[0].end, BASE_TS + 12 * HOUR);
+    }
+
+    /// #16：吸附不改变在岗起止与总秒数。
+    #[test]
+    fn snap_preserves_duty_and_seconds() {
+        let windows = [(BASE_TS + 9 * HOUR, BASE_TS + 11 * HOUR)];
+        let events = [
+            ev(BASE_TS + 9 * HOUR, EventKind::SegmentStart),
+            ev(BASE_TS + 10 * HOUR, EventKind::SegmentEnd),
+            ev(BASE_TS + 10 * HOUR + 5, EventKind::SegmentStart),
+            ev(BASE_TS + 11 * HOUR, EventKind::SegmentEnd),
+        ];
+        let sum = reduce_day(&windows, &events, false);
+        assert_eq!(sum.duty_started_at, Some(BASE_TS + 9 * HOUR));
+        assert_eq!(sum.duty_ended_at, Some(BASE_TS + 11 * HOUR));
+        assert_eq!(sum.work_secs + sum.rest_secs, sum.duty_secs);
     }
 
     /// 未下班（在岗中）：窗口闭于 now（**不按自然日截断**——跨零点尾巴随窗口带入）。

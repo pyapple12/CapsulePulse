@@ -115,7 +115,8 @@ export interface WeekDay {
   duty_secs: number;
 }
 
-/** workday_total 返回体（镜像 core/src/commands/workday.rs WorkdayTotal）：全历史三值总和 + 有数据天数 */
+/** workday_total 返回体（镜像 core/src/commands/workday.rs WorkdayTotal）：全历史三值总和 + 有数据天数 +
+ * 已封口历史日口径（#15：平均值只算 history_*，今天只进 total） */
 export interface WorkdayTotal {
   /** 全历史在岗总秒数 */
   duty_secs: number;
@@ -123,8 +124,16 @@ export interface WorkdayTotal {
   work_secs: number;
   /** 全历史休息总秒数 */
   rest_secs: number;
-  /** 有数据天数（当日存在打卡/计时记录） */
+  /** 有数据天数（当日存在打卡/计时记录；含今天） */
   days: number;
+  /** 已封口历史日天数（不含今天与未闭合日） */
+  history_days: number;
+  /** 已封口历史日在岗总秒数 */
+  history_duty_secs: number;
+  /** 已封口历史日工作总秒数 */
+  history_work_secs: number;
+  /** 已封口历史日休息总秒数 */
+  history_rest_secs: number;
   /** 最早记录所在本地日相对今天的偏移（负值或 0；空库 null）——统计往前翻的下界（PL025.1） */
   first_offset: number | null;
 }

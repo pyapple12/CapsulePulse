@@ -20,7 +20,17 @@ const state = vi.hoisted(() => {
     duty_secs: (i + 1) * 900,
   }));
   return {
-    total: { duty_secs: 3_600, work_secs: 3_000, rest_secs: 600, days: 1, first_offset: -7 },
+    total: {
+      duty_secs: 3_600,
+      work_secs: 3_000,
+      rest_secs: 600,
+      days: 1,
+      history_days: 1,
+      history_duty_secs: 3_600,
+      history_work_secs: 3_000,
+      history_rest_secs: 600,
+      first_offset: -7,
+    },
     baseWeek,
     week: structuredClone(baseWeek),
   };
@@ -57,7 +67,17 @@ describe("周卡尺度签名（FIX011.15）", () => {
   let wrapper: ReturnType<typeof mount> | undefined;
 
   beforeEach(() => {
-    state.total = { duty_secs: 3_600, work_secs: 3_000, rest_secs: 600, days: 1, first_offset: -7 };
+    state.total = {
+      duty_secs: 3_600,
+      work_secs: 3_000,
+      rest_secs: 600,
+      days: 1,
+      history_days: 1,
+      history_duty_secs: 3_600,
+      history_work_secs: 3_000,
+      history_rest_secs: 600,
+      first_offset: -7,
+    };
     state.week = structuredClone(state.baseWeek);
     stubCanvas();
   });
@@ -82,12 +102,51 @@ describe("周卡尺度签名（FIX011.15）", () => {
     expect(bars!.children.length, "周卡应已画出七根柱").toBeGreaterThan(0);
     const before = bars!.innerHTML;
 
-    // 只把总日均翻倍（3000 → 9000 秒 ⇒ 50 → 150 分钟，超过当周峰值 105 ⇒ 尺度改变）
-    state.total = { ...state.total, work_secs: 9_000 };
+    // 只把历史日均工作翻倍（3000 → 9000 秒 ⇒ 50 → 150 分钟，超过当周峰值 105 ⇒ 尺度改变）
+    state.total = { ...state.total, history_work_secs: 9_000 };
     await wrapper.setProps({ refreshKey: 1 });
     await flushAll();
 
     expect(bars!.innerHTML, "尺度变化必须重建柱（高度随 scaleMax 变）").not.toBe(before);
+  });
+
+  it("总高不变、work/rest 拆分变化也必须重建柱（PL031 #16）", async () => {
+    wrapper = mount(StatsView, {
+      attachTo: document.body,
+      props: { refreshKey: 0, dataDayOffset: 0, open: true },
+    });
+    await flushAll();
+
+    const bars = document.querySelector("#wcBars");
+    expect(bars).not.toBeNull();
+    const before = bars!.innerHTML;
+
+    // 第一天 5s 休息转入工作：work +5s、duty 不变 ⇒ 总高不变，work/rest 堆叠变化
+    state.week = state.week.map((d, i) => (i === 0 ? { ...d, work_secs: d.work_secs + 5 } : d));
+    await wrapper.setProps({ refreshKey: 1 });
+    await flushAll();
+
+    expect(bars!.innerHTML, "拆分变化必须重建柱，不能只看总高").not.toBe(before);
+  });
+
+  it("无历史时日均显示 —（PL031 #15）", async () => {
+    state.total = {
+      duty_secs: 3_600,
+      work_secs: 3_000,
+      rest_secs: 600,
+      days: 0,
+      history_days: 0,
+      history_duty_secs: 0,
+      history_work_secs: 0,
+      history_rest_secs: 0,
+      first_offset: -7,
+    };
+    wrapper = mount(StatsView, {
+      attachTo: document.body,
+      props: { refreshKey: 0, dataDayOffset: 0, open: true },
+    });
+    await flushAll();
+    expect(document.querySelector(".wc-num")?.textContent?.trim()).toBe("—");
   });
 
   it("周卡星期标签取后端 weekday（FIX011.23 C4）", async () => {

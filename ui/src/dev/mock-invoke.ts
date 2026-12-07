@@ -146,6 +146,10 @@ function routeCommand(cmd: string, args?: Record<string, unknown>): unknown {
         work_secs: 93_600,
         rest_secs: 21_600,
         days: 12,
+        history_days: 11,
+        history_duty_secs: 105_600,
+        history_work_secs: 86_400,
+        history_rest_secs: 19_200,
         first_offset: -11,
       } satisfies WorkdayTotal;
     case "get_settings":

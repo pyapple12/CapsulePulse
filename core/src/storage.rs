@@ -435,6 +435,12 @@ impl Storage {
         Ok(())
     }
 
+    /// 清空按天汇总缓存（PL031 `days_rev` 重建前整表删除；流水是唯一事实源，缓存可随时重算）。
+    pub fn days_clear(&self) -> Result<(), StorageError> {
+        self.conn.execute("DELETE FROM days", [])?;
+        Ok(())
+    }
+
     /// 已封口日汇总合计（PL027 加速层；空表全零）。
     pub fn days_totals(&self) -> Result<DaysTotals, StorageError> {
         Ok(self.conn.query_row(
@@ -1096,6 +1102,26 @@ mod tests {
         assert_eq!(totals.work_secs, 8 * 3600 + 3000);
         assert_eq!(totals.rest_secs, 3600 + 600);
         assert_eq!(totals.days, 2);
+    }
+
+    /// PL031：`days_clear` 整表清空（重建前删除派生缓存）。
+    #[test]
+    fn days_clear_removes_all_rows() {
+        let s = Storage::open_in_memory().unwrap();
+        let row = DayRollup {
+            date: "2026-10-11".into(),
+            duty_secs: 3_600,
+            work_secs: 3_600,
+            rest_secs: 0,
+            first_in_at: Some(1_000),
+            last_out_at: Some(4_600),
+            sealed_at: 5_000,
+        };
+        s.day_upsert(&row).unwrap();
+        assert_eq!(s.days_totals().unwrap().days, 1);
+        s.days_clear().unwrap();
+        assert_eq!(s.day_get("2026-10-11").unwrap(), None);
+        assert_eq!(s.days_totals().unwrap().days, 0);
     }
 
     /// PL027.1：模型版本读写往返——空库为 None，写入后可覆盖。

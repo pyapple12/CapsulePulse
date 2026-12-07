@@ -82,7 +82,7 @@
 
 ## 二、待完成
 
-（当前在办：**PL030 已发布**（v0.2.2，2026-12-06；见附录 PL030）；后续：Phase 7 三端适配（见计划书 §7，未立项）；远期与遗留项见 `y.problems.md`——**开放**：#1 macOS/Linux 适配、#6 周卡 delta 与周起始日可配置、#10 步进器内环暗值、#11 浅色主题整体复核、#12 主题三态持久化、#13 打卡 / 下班确认流动效（增卖点）、#14 macOS/Linux 单实例判重缺失、#15 首日 / 首周统计均线与尺度失真、#16 短块吸附（分钟级 blip 并入同类块，已排期 v0.2.3）；**已销项**：#2（通知署名——PATCH012 AUMID 自注册，2026-12-06 用户确认已显示 CapsulePulse）、#4（自动下班文案条启动竞态——FIX011.10 存槽 + 挂载 / 聚焦 / 30s 补拉覆盖，2026-12-06 关）、#5（锁中毒误报）、#7（电池口径）、#8（端头节点 / 底轨）、#9（跨零点视图）；**定案不实现**：#3（paths 地标校验 / 缓存——2026-12-06 定案不适用，见 y.problems #3）。另：设置板"基准切换（平均/前日）"待讨论；版本排期见 [m.milestone.md](m.milestone.md)。）
+（当前在办：暂无；PL031 已发布（v0.2.3，2026-12-07；#15 / #16；见附录 PL031）；PL030 已发布（v0.2.2，2026-12-06；见附录 PL030）；后续：Phase 7 三端适配（见计划书 §7，未立项）；远期与遗留项见 `y.problems.md`——**开放**：#1 macOS/Linux 适配、#6 周卡 delta 与周起始日可配置、#10 步进器内环暗值、#11 浅色主题整体复核、#12 主题三态持久化、#13 打卡 / 下班确认流动效（增卖点）、#14 macOS/Linux 单实例判重缺失；**已解决（v0.2.3）**：#15 首日 / 首周统计均线与尺度失真、#16 短块吸附（分钟级 blip 并入同类块）；**已销项**：#2（通知署名——PATCH012 AUMID 自注册，2026-12-06 用户确认已显示 CapsulePulse）、#4（自动下班文案条启动竞态——FIX011.10 存槽 + 挂载 / 聚焦 / 30s 补拉覆盖，2026-12-06 关）、#5（锁中毒误报）、#7（电池口径）、#8（端头节点 / 底轨）、#9（跨零点视图）；**定案不实现**：#3（paths 地标校验 / 缓存——2026-12-06 定案不适用，见 y.problems #3）。另：设置板"基准切换（平均/前日）"待讨论；版本排期见 [m.milestone.md](m.milestone.md)。）
 
 ## 三、主题规划
 
@@ -1536,3 +1536,102 @@
 **live 验收**：release 版英文首帧无中文闪；设置板八行 + 语言行，点「中文」即时切换并落 `config.json`；重启保持；中文 / 英文设置板均八行完整、无滚动条 / 白角；三值卡 `Duty` 版面正常；用户目测签认。**门禁**：`cargo fmt` / `clippy -D warnings` / `cargo test`（239 lib + 1 集成）/ `cargo doc` 全绿；`prettier` / `vue-tsc` / `npm test`（13 文件 29 用例）/ `npm run build` 全绿。
 
 **发布**：v0.2.2 已发布（2026-12-06）；tag `v0.2.2` 由 GitHub Actions 自动构建并创建 Release（提交 `feat: V0.2.2.4`）。
+
+## 附录 PL031：统计基准与短块吸附（#15 / #16，v0.2.3；2026-12-07 立项）
+
+> 状态：✅ 已发布（v0.2.3，2026-12-07；`.1`–`.9` 已收口；提交 / tag / Release 随后执行）。
+> 来源：#15 / #16 见 `y.problems.md`；v0.2.3 排期见 `m.milestone.md`。
+> 定案：① #15 采用 A 方案——历史平均只算已封口日，无历史显示 `na`，不做时间进度归一化；② 周卡只用 6h 基线，无历史数字显示 `—`，均线留 15% 顶部余量；③ #16 阈值固定 60s，不做设置；④ 零新依赖，不改事件流水，只重建 `days` 派生缓存。
+
+### 一、#16 短块吸附（数据正确性）
+
+**规则**：
+
+- 同一 duty window 内，连续三块 `A,B,A`：`A` 与 `B` 类型相反，`B < 60s` ⇒ `B` 并入 `A`，两块 `A` 连成一块；`= 60s` 不合并。合并判据必须校验 `A1.end == B.start` 且 `B.end == A2.start`。
+- 工作 / 休息对称；`B` 的秒数归入 `A`（工作 / 休息总和随之转移，`duty_secs` 不变）。
+- 只在窗口内合并；不同窗口即使首尾相接也不跨窗。
+- 首块 / 尾块 / 未闭合末块天然无两侧同类邻居，不吸收；`A,B,A,B,A` 多个短 `B` 级联到稳定。
+
+**归约层**：
+
+- `core/src/workday.rs`：新增 `const SHORT_BLOCK_MERGE_SECS: i64 = 60` 与 `fn snap_short_blocks(blocks: &mut Vec<DayBlock>)`。
+- `reduce_day` 的窗口循环改为：先构造 `window_blocks` → `snap_short_blocks` → `summary.blocks.extend`；同一秒相接的多个窗口仍逐窗调用，不跨窗；最后按 blocks 重算 `work_secs`、`rest_secs = duty_secs - work_secs`。
+- `duty_secs / duty_started_at / duty_ended_at / shift_start` 不变；提醒逻辑不改（5s 休息仍会清连续工作计数，本项只改统计归约）。
+
+**`days` 缓存重建**（否则累计与历史周卡仍读旧口径）：
+
+- `core/src/storage.rs`：新增 `days_clear()`（`DELETE FROM days`）。
+- `core/src/commands/workday.rs`：新增 `DAYS_REV_KEY = "days_rev"`、`DAYS_REV = "1"`、`needs_days_rebuild(current: Option<&str>) -> bool`、`rebuild_days_for_rev(ctx, now)`：清 `days` → `seal_days_inner` → `schema_set("days_rev", "1")`；失败 `warn_diag`、不置键、下次启动重试。
+- **`migrate_inner` 不置 `days_rev`**（迁移 seal 可能跳过已存在的 `days` 行，避免把旧行认证成新口径）；`core/src/lib.rs` setup 在 `migrate_on_start` 后、常规 `seal_days_inner` 前调用 `rebuild_days_for_rev`，由后者统一清空重滚并置键。
+- **迁移门闸**：`migrate_on_start` 改为返回 `bool`（`Ok(Some)` / `Ok(None)` = true；`Err` = false）；`lib.rs` **仅在 true 时**调用 `rebuild_days_for_rev`；迁移失败时 `days_rev` 不置位、统计走 `all_past_days`，下次启动重试；**全新库 `Ok(None)` 也为 true**（不能漏重建）。
+- **缓存有效性闸门**：新增 `days_cache_valid()`（`schema_get("days_rev") == Some("1")`；读取失败按 `false` 处理、只记一次日志）；无效时 `week_detail_inner` 忽略 `day_get`、`workday_total_inner` 不用 `days_totals` / history，统一走 **`all_past_days(first_at, today, now)`** 逐日现算——不能复用 `unsealed_past_days`（它靠 `day_get`，旧行存在时会误判为空）；`open_day` 只进 total、不进 history；无效缓存下不每拍重试 rebuild（下次启动再试），避免 30 秒刷新叠加全历史扫描；`seal_err` 兜底照旧；不阻断启动（PL027 加速层白名单纪律）。
+
+**用例**：5s 休息并入工作 / 5s 工作并入休息 / `=60s` 不合并 / 首尾不吸收 / 未闭合末块 / 多窗口不跨窗 / 同秒相接窗口不合并 / 连续短块级联（合并后索引不跳过下一个 B）/ `duty` 与起止不变；旧 `days` 行 + 无 `days_rev` → 重建后新口径、二次运行幂等、失败不置键、`days_rev` 无效时旧行不被读取（`all_past_days` 现算）、`week_detail` / `workday_total` / 明细一致；`schema_get` 失败按无效处理；`migrate_on_start` 失败 → 不置 `days_rev`、下次成功 → 清空重滚、fresh `Ok(None)` → 正常重建。
+
+### 二、#15 统计基准（展示口径）
+
+**定案 A**：历史平均只算已封口日；无历史 `na`；周卡 6h 基线只作尺度 / 均线；无历史数字 `—`；有历史但工作平均 0 按 `0h 00m` / 0 线（6h 只属于无历史）；不做时间进度归一化（早上百分比偏低是真实读数，不在本 PL 掩盖）。
+
+**后端**：
+
+- `WorkdayTotal` 增 `history_days` / `history_duty_secs` / `history_work_secs` / `history_rest_secs`（只含已封口过去日；`days` / `*_secs` 仍为含今天的累计口径，注释写清）。
+- `workday_total_inner`：`days_totals` 初始化 history；today / 未闭合 open day 只进 total；`seal_err` 时把未封口过去日补进 history（与现有 live 降级同源）；`days_cache_valid` 为假时 `days_totals` / history 均从零起算，用 `all_past_days` 逐日现算，旧 `days` 行不读。
+- `ui/types.ts`、`ui/src/dev/mock-invoke.ts` 同步字段。
+- 用例：首日 `history_days=0`；次日已封口 `history_days=1`；今天变化不改 history；跨零点未闭合日不进 history；`seal` 失败补口。
+
+**前端**：
+
+- 新增 `ui/src/stats-baseline.ts`：`WEEK_WORK_AVG_BASELINE_MIN = 360`、`WEEK_SCALE_HEADROOM = 1.15`、`weekScale(weekPeakMin, historyAvgWorkMin, historyDays)` 返回 `{ scaleMax, avgLineMin, hasHistory }`；`hasHistory = historyDays > 0`；无历史 `avgLine = 6h`；`scaleMax = Math.max(1, weekPeak > avgLine ? weekPeak : avgLine × 1.15)`（**有历史 + 周一 / 空周 / 首日、历史均线高于本周峰值**也留 15% 顶部余量，不只无历史；`avgLine = 0` 时兜底 1，防除零）；**有历史但工作平均 0 时 `avgLine = 0`，6h 只属于无历史**。
+- `StatsView.vue`：`avgDuty/avgWork/avgRest/avgWorkMin` 改用 `history_* / history_days`；周卡用 `weekScale` 的 `scaleMax` / `avgLineMin`；`historyDays === 0` 时“日均”显示 `t("stats.noHistory")`（`—`），有历史但工作平均为 0 时显示 `0h 00m`（不退回 `—` / 6h 基线）；均线按 `avgLineMin` 画；**`weekSig` 必须含逐日 `work` / `rest`（不能只放 `work + rest` 总高，否则 #16 拆分变化但总高不变时柱不重建）+ `scaleMax` / `avgLineMin` / `hasHistory`；`WeekDay` 没有 `rest_secs` 字段，work/rest 用 `work_secs` 与 `duty_secs - work_secs` 的秒值（足够精度，不能 `Math.round` 分钟——5s 拆分会被抹平）**（现签名见 `StatsView.vue:614`）。
+- `deltaView` 在 avg=0 时已返回 `na`；`history_days=0` 自然走 `na`，不再出现首日假 `0%`。
+- 文案：`ui/src/i18n.ts` 增 `stats.noHistory`（中英 `—`）；长度预算不新增长文案。
+- 用例：`weekScale` 空库 / 首日 / 有历史 + 周一空周 / 有历史但工作平均 0 / 本周峰值高于均线；StatsView 无历史 `—`、有历史工作 0 显示 `0h 00m`、首日柱不满格、均线不贴顶；delta 无历史 `na`；**总高不变、work/rest 拆分变化（含 5s 级）⇒ `#wcBars` innerHTML 必须变化**。
+- 明确不做：时间进度归一化 / 日基准注入三值 delta；如以后需要，另立 PL。
+- 周卡口径沿用现状：柱高 = 在岗（work + rest），数字 / 均线 = **工作**平均；6h 也是工作基线。标签“Daily avg”暂不改，但验收时按此口径核对，避免把均线误读成在岗均线。
+
+### 三、任务拆分（执行条目见 `x.progress.md` PL031）
+
+1. **PL031.1** 短块吸附纯函数 + `reduce_day` 接线（`workday.rs`）
+2. **PL031.2** `days_clear` / `days_rev` / 启动重建 + `all_past_days` 无效缓存现算 + 迁移门闸（`storage.rs`、`commands/workday.rs`、`lib.rs`）
+3. **PL031.3** #16 端到端一致性（日摘要 / 周卡 / 累计 / 图谱明细）
+4. **PL031.4** #15 后端 history 字段（`WorkdayTotal` / `workday_total_inner` / `types` / mock）
+5. **PL031.5** #15 前端 `stats-baseline.ts` + `StatsView.vue` + `weekSig` + i18n
+6. **PL031.6** #15 边界与组件测试 / 类型 / 文案
+7. **PL031.7** live + 全门禁（用户确认首日 / 历史周一 / 5s / 重启持久性）
+8. **PL031.8** v0.2.3 发布资料（notes / 随包说明 / README 下载节 / 里程碑状态）
+9. **PL031.9** v0.2.3 提交 / tag / GitHub Release（已收口，随后执行）
+
+### 四、风险与取舍
+
+- `days` 重建是一次性全量清空重滚；历史天数多时可能耗时，但发生在启动后台、失败可重试；事件流水不动；可改为批量事务 / 记录重建天数，非阻塞。
+- 短块吸附只改统计视图，不改事件、不改提醒（5s 休息仍会清提醒连续工作计数；本项不碰提醒）。
+- **缓存有效性**：`days_clear` 失败时旧 `days` 行仍在；必须由 `days_cache_valid` 拦截，否则 `seal_days_inner` 跳过旧行、统计读旧口径；无效缓存下用 `all_past_days` 现算，**不能复用 `unsealed_past_days`**（其 `day_get` 会把旧行误判为已滚）。
+- **迁移认证**：`migrate_inner` 不置 `days_rev`；`migrate_on_start` 成功（含 `Ok(None)` 的全新 / 已迁移）才调用 `rebuild`，失败不重建；`days_rev` 只由 `rebuild_days_for_rev` 在清空重滚成功后置位，避免把旧行认证成新口径，也避免迁移失败时把空流水认证成已完成。
+- **无效缓存 fallback 成本**：`days_rev` 持续失败时，`week_detail` / `workday_total` 每 30 秒对全历史现算；不每拍重试 rebuild（下次启动再试），日志只记一次；历史久时接受变慢，不阻断。
+- **启动竞态**：主窗先建、重建随后；前端 mount 可能并发读；有效性闸门保证不读旧行，但 live 需刷新一次确认。
+- **测试夹具**：新增 `days_cache_valid` 后，既有 `day_upsert` 测试需写 `days_rev = "1"`，否则走现算；在 `.2` 统一处理。
+- **主表盘 / 悬浮卡**：`TimerCard` 用 blocks、`TrayHover` 用 work/rest；必须补进 `.3` / `.7` 验收。
+- **错误策略**：`days_rev` 重建失败登记到 `AGENTS.md` 白名单（派生缓存失败仅落档），不阻断启动。
+- **周卡签名**：`weekSig` 必须含逐日 work/rest（总高不变、拆分变化时也要重建柱），且用秒值 / 足够精度，不能 `Math.round` 分钟（5s 级拆分会被抹平）；只补 scale / 均线不够。
+- 周卡口径沿用现状：柱高 = 在岗（work + rest），数字 / 均线 = **工作**平均；标签“Daily avg”暂不改，验收按此口径核对。
+- 早上三值偏差仍可能低：这是“当天进度 vs 全天平均”的语义，不在本 PL 做时间归一化。
+- `WorkdayTotal` 字段只增不改；旧前端 / 旧 mock 同步由 `.4` / `.5` 覆盖；`StatsView` 的 `total` 初始对象也要补 `history_*`。
+
+### 五、验收
+
+- 首日：三值 `na`，周卡柱不顶格、均线不贴顶、日均 `—`。
+- 次日：历史 = 昨天完整日；今天变化不改变历史平均；周卡尺度稳定。
+- 空库 / 周一：无假柱；**有历史 + 周一空周**时均线也留顶部余量（不贴 100%）。
+- 有历史但工作平均 0：日均显示 `0h 00m`，不用 `—` / 6h 基线。
+- `days_rev` 无效 / 旧行仍在：统计不读旧缓存，全部过去日现算，结果与重建后一致。
+- 5s 误触：图谱 / 明细 / 主表盘无 blip，托盘悬浮卡 work/rest 同步变化，工作 +5s、休息 -5s、在岗不变，累计与周卡一致。
+- 全门禁 + live 用户签认；v0.2.3 发布；早上百分比偏低属已知语义，不列为回归。
+
+### 六、可选优化（不阻塞；按性价比取舍）
+
+- **无效缓存跳过 `seal_days_inner`**：`days_cache_valid` 为假时直接走 `all_past_days` 现算，不调用 `seal_days_inner`，避免反复写行而 `days_rev` 仍无效；下次启动由 `rebuild_days_for_rev` 统一重建。
+- **`all_past_days` fallback 节流**：无效缓存持续时，全历史现算每 30 秒一次；日志用 `warn_diag_once` / 进程内标记，避免重复刷 `pulse.log`；不额外重试 rebuild。
+- **周卡标签 / tooltip**：`stats.dailyAvg` 文案可改「日均工作 / Daily work avg」或加 tooltip「柱 = 在岗，线 = 工作均值」；默认不改文案，避免英文长度回归，作为可选 UI 优化。
+- **`days` 重建批量事务**：`rebuild_days_for_rev` 的逐日 `day_upsert` 可包单事务 / 批量写，降低历史多时的启动耗时；不阻塞。
+- **早上时间归一化**：不做；如需，另立 PL（按时间进度比较，不是本版基线能解决）。
+- **`snap` 级联索引**：合并后不跳过下一个 B（已写入 `.1` 用例与实现要求）。

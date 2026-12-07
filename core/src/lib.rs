@@ -1237,8 +1237,12 @@ pub fn run() {
             }
             // 旧模型一次性迁移（PL027.1b）：备份 → 校验 → 删旧两表 → 回填汇总 → 置版本。
             // 失败双写（控制台 + diag 落档）、不阻断启动（新代码只读流水，旧表留着无害），下次启动重试。
-            if now > 0 {
-                commands::workday::migrate_on_start(&ctx, now);
+            if now > 0 && commands::workday::migrate_on_start(&ctx, now) {
+                if let Err(err) = commands::workday::rebuild_days_for_rev(&ctx, now) {
+                    warn_diag(&format!(
+                        "按天汇总版本重建失败（统计降级为逐日现算）：{err}"
+                    ));
+                }
             }
             if now > 0 {
                 if let Err(err) = commands::workday::seal_days_inner(&ctx, now) {

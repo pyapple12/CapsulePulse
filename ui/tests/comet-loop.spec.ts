@@ -54,7 +54,17 @@ vi.mock("@tauri-apps/api/core", () => ({
     if (cmd === "week_detail") return structuredClone(fixture.week);
     if (cmd === "workday_total") {
       // first_offset = −1 ⇒ 允许往前翻一天（翻页下界不放行则复现路径不成立）
-      return { duty_secs: 3_600, work_secs: 3_000, rest_secs: 600, days: 1, first_offset: -1 };
+      return {
+        duty_secs: 3_600,
+        work_secs: 3_000,
+        rest_secs: 600,
+        days: 1,
+        history_days: 1,
+        history_duty_secs: 3_600,
+        history_work_secs: 3_000,
+        history_rest_secs: 600,
+        first_offset: -1,
+      };
     }
     return null;
   },

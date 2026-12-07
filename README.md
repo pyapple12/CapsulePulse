@@ -38,7 +38,7 @@
 
 ### 📥 下载
 
-从 [Releases](../../releases) 下载 `CapsulePulse_v0.2.2_win_x64.zip`，解压到任意目录，双击 `capsule-pulse.exe` 即用——绿色版、无需安装；首次运行自动在 exe 同级创建 `configs\` 与 `data\`，备份 / 迁移 = 拷走这两个文件夹。详见随包 `README.md`。
+从 [Releases](../../releases) 下载 `CapsulePulse_v0.2.3_win_x64.zip`，解压到任意目录，双击 `capsule-pulse.exe` 即用——绿色版、无需安装；首次运行自动在 exe 同级创建 `configs\` 与 `data\`，备份 / 迁移 = 拷走这两个文件夹。详见随包 `README.md`。
 
 ### 🧱 技术栈
 
@@ -157,7 +157,7 @@ A glassmorphic work-time board — clock in to open a day, in-session time count
 
 ### 📥 Download
 
-Grab `CapsulePulse_v0.2.2_win_x64.zip` from [Releases](../../releases), unzip anywhere, and run `capsule-pulse.exe` — portable, no installer. The first launch creates `configs\` and `data\` next to the exe (backup / migration = copy those two folders). See the bundled `README.md` for details.
+Grab `CapsulePulse_v0.2.3_win_x64.zip` from [Releases](../../releases), unzip anywhere, and run `capsule-pulse.exe` — portable, no installer. The first launch creates `configs\` and `data\` next to the exe (backup / migration = copy those two folders). See the bundled `README.md` for details.
 
 ### 🧱 Built With
 

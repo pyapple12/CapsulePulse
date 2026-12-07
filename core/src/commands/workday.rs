@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use super::{lock, now_secs, poison, AppContext, AutoOutNotice, CommandError};
 use crate::period;
 use crate::session::Clock;
-use crate::storage::{MigrationReport, RuntimeMode, RuntimeState};
+use crate::storage::{DaysTotals, MigrationReport, RuntimeMode, RuntimeState};
 use crate::workday::{
     auto_out_pending, auto_out_step, decide_recovery, duty_windows_for_day, nested_clock_in_fixes,
     reduce_day, AutoOutStep, DaySummary, EventKind, RecoveryDecision, RecoveryInput, WorkdayError,
@@ -200,6 +200,7 @@ pub(super) fn week_detail_inner<C: Clock>(
 ) -> Result<Vec<WeekDay>, CommandError> {
     let (view_start, _) = day_bounds(offset, now_secs)?;
     let monday = monday_offset(offset, view_start)?;
+    let days_valid = days_cache_valid(ctx);
     (0..7)
         .map(|i| {
             let day_offset = monday + i;
@@ -209,7 +210,11 @@ pub(super) fn week_detail_inner<C: Clock>(
                 .timestamp_opt(day_start, 0)
                 .single()
                 .ok_or(CommandError::Clock)?;
-            let rollup = poison("存储", ctx.storage.lock())?.day_get(&day_key(day_start)?)?;
+            let rollup = if days_valid {
+                poison("存储", ctx.storage.lock())?.day_get(&day_key(day_start)?)?
+            } else {
+                None
+            };
             let (work_secs, duty_secs) = match rollup {
                 Some(row) => (row.work_secs, row.duty_secs),
                 None => {
@@ -236,8 +241,8 @@ fn monday_offset(view_offset: i64, view_day_start: i64) -> Result<i64, CommandEr
     Ok(view_offset - (i64::from(dt.weekday().number_from_monday()) - 1))
 }
 
-/// 全历史聚合（serde 单一来源，TS 侧镜像 WorkdayTotal）：三值总和 + 有数据天数。
-/// 前端据三值总和 ÷ 天数得各值平均（PL022 总日均取 work_secs；PL024.6 三值百分比取三者）。
+/// 全历史聚合（serde 单一来源，TS 侧镜像 WorkdayTotal）：三值总和 + 有数据天数 +
+/// 已封口历史日口径（#15：平均值只算已封口过去日，今天 / 未闭合日只进 total）。
 #[derive(Debug, Serialize)]
 pub struct WorkdayTotal {
     /// 全历史在岗总秒数（各日 duty_secs 之和；口径与 day_summary_inner 代码级单源）。
@@ -246,8 +251,16 @@ pub struct WorkdayTotal {
     pub work_secs: i64,
     /// 全历史休息总秒数（各日 rest_secs 之和）。
     pub rest_secs: i64,
-    /// 有数据天数（当日存在打卡/计时记录，即 duty_secs > 0 的本地日；空日不计）。
+    /// 有数据天数（当日存在打卡/计时记录，即 duty_secs > 0 的本地日；空日不计；**含今天**）。
     pub days: u32,
+    /// 已封口历史日天数（不含今天与未闭合日；#15 平均值分母）。
+    pub history_days: u32,
+    /// 已封口历史日在岗总秒数。
+    pub history_duty_secs: i64,
+    /// 已封口历史日工作总秒数。
+    pub history_work_secs: i64,
+    /// 已封口历史日休息总秒数。
+    pub history_rest_secs: i64,
     /// 最早记录所在本地日相对今天的偏移（负值或 0；空库 None）——统计"往前翻"的下界
     /// （PL025.1：最早一条记录就是往前翻的最后一条）。
     pub first_offset: Option<i64>,
@@ -347,6 +360,70 @@ pub(crate) fn seal_days_inner<C: Clock>(
     Ok(rolled)
 }
 
+/// `days` 派生缓存版本（PL031）：语义变化时 bump；无此键 = 旧缓存 / 未重建。
+const DAYS_REV_KEY: &str = "days_rev";
+const DAYS_REV: &str = "1";
+/// 缓存版本读取失败只记一次（热路径 30 秒刷新，避免刷爆日志）。
+static DAYS_CACHE_INVALID_LOGGED: AtomicBool = AtomicBool::new(false);
+
+/// 判断 `days` 汇总版本是否需要重建（纯判据；None / 旧值 -> true）。
+fn needs_days_rebuild(current: Option<&str>) -> bool {
+    current != Some(DAYS_REV)
+}
+
+/// `days` 缓存是否可信：`schema_get("days_rev") == "1"`；读取失败按无效处理、只记一次，
+/// 由调用方走逐日现算（现算再失败才按严格错误上抛）。
+fn days_cache_valid<C: Clock>(ctx: &AppContext<C>) -> bool {
+    let current = match ctx.storage.lock() {
+        Ok(storage) => match storage.schema_get(DAYS_REV_KEY) {
+            Ok(value) => value,
+            Err(err) => {
+                crate::warn_diag_once(
+                    &DAYS_CACHE_INVALID_LOGGED,
+                    &format!("按天汇总版本读取失败（按无效缓存处理）：{err}"),
+                );
+                return false;
+            }
+        },
+        Err(_) => {
+            crate::warn_diag_once(
+                &DAYS_CACHE_INVALID_LOGGED,
+                "按天汇总版本读取失败（存储锁中毒，按无效缓存处理）",
+            );
+            return false;
+        }
+    };
+    current.as_deref() == Some(DAYS_REV)
+}
+
+/// 列出 `first_at` 到昨天（含）的全部过去日零时刻——缓存无效时逐日现算用。
+/// **不能复用 `unsealed_past_days`**：后者靠 `day_get` 判未滚，旧 `days` 行存在时会误判为空。
+fn all_past_days(first_at: i64, today: i64, now_secs: i64) -> Result<Vec<i64>, CommandError> {
+    let first_day = local_day_start(first_at)?;
+    let span = ((today - first_day) / 86_400).max(0);
+    let mut days = Vec::new();
+    for step in 1..=span {
+        let (day_start, _) = day_bounds(-step, now_secs)?;
+        days.push(day_start);
+    }
+    Ok(days)
+}
+
+/// `days_rev` 重建（PL031）：清空 `days` → 按新归约重滚 → 成功后置版本；失败不置键、下次启动重试。
+pub(crate) fn rebuild_days_for_rev<C: Clock>(
+    ctx: &AppContext<C>,
+    now_secs: i64,
+) -> Result<(), CommandError> {
+    let current = poison("存储", ctx.storage.lock())?.schema_get(DAYS_REV_KEY)?;
+    if !needs_days_rebuild(current.as_deref()) {
+        return Ok(());
+    }
+    poison("存储", ctx.storage.lock())?.days_clear()?;
+    seal_days_inner(ctx, now_secs)?;
+    poison("存储", ctx.storage.lock())?.schema_set(DAYS_REV_KEY, DAYS_REV)?;
+    Ok(())
+}
+
 /// 全历史聚合（PL022 总日均 / PL024.6 三值平均）：**已封口日读 `days` 汇总（加速）**，
 /// 未滚的日子只有两类——今天，以及"末窗未关"的那一天（跨零点在岗班；PL027.9 归一化后
 /// 至多一个）——它们走 `day_summary_inner` 现算；天数按"该日 duty_secs > 0"计，空日不计。
@@ -360,6 +437,10 @@ pub(super) fn workday_total_inner<C: Clock>(
             work_secs: 0,
             rest_secs: 0,
             days: 0,
+            history_days: 0,
+            history_duty_secs: 0,
+            history_work_secs: 0,
+            history_rest_secs: 0,
             first_offset: None,
         });
     };
@@ -368,18 +449,31 @@ pub(super) fn workday_total_inner<C: Clock>(
     // ⇒ 统计读取照常、不得把加速层故障放大成"统计整块报错"）；但必须同时把"本轮未能
     // 封口的过去日"补进现算名单——否则那些日子既不在 `days`、也不在 `live_days`
     // ⇒ **静默少算**（比报错更糟）。
-    let seal_err = seal_days_inner(ctx, now_secs).err();
+    let days_valid = days_cache_valid(ctx);
+    let seal_err = if days_valid {
+        seal_days_inner(ctx, now_secs).err()
+    } else {
+        None
+    };
     if let Some(err) = &seal_err {
         crate::warn_diag(&format!(
             "按天汇总滚动失败（统计读取降级为逐日现算）：{err}"
         ));
     }
-    let totals = poison("存储", ctx.storage.lock())?.days_totals()?;
+    let totals = if days_valid {
+        poison("存储", ctx.storage.lock())?.days_totals()?
+    } else {
+        DaysTotals::default()
+    };
     let mut total = WorkdayTotal {
         duty_secs: totals.duty_secs,
         work_secs: totals.work_secs,
         rest_secs: totals.rest_secs,
         days: totals.days,
+        history_days: totals.days,
+        history_duty_secs: totals.duty_secs,
+        history_work_secs: totals.work_secs,
+        history_rest_secs: totals.rest_secs,
         first_offset: Some(-{
             let first_day = local_day_start(first_at)?;
             let today = local_day_start(now_secs)?;
@@ -411,9 +505,17 @@ pub(super) fn workday_total_inner<C: Clock>(
         }
     }
     // FIX008.2：seal 失败 ⇒ 把"未封口的过去日"补进现算名单（已封口日已计入 `days_totals`，跳过
-    // ⇒ 不会双计）
-    if seal_err.is_some() {
-        for day in unsealed_past_days(ctx, first_at, today, now_secs)? {
+    // ⇒ 不会双计）；缓存无效（旧行可能仍在）⇒ 忽略 `day_get`，用 all_past_days 全部过去日现算。
+    if days_valid {
+        if seal_err.is_some() {
+            for day in unsealed_past_days(ctx, first_at, today, now_secs)? {
+                if !live_days.contains(&day) {
+                    live_days.push(day);
+                }
+            }
+        }
+    } else {
+        for day in all_past_days(first_at, today, now_secs)? {
             if !live_days.contains(&day) {
                 live_days.push(day);
             }
@@ -427,6 +529,15 @@ pub(super) fn workday_total_inner<C: Clock>(
         total.rest_secs += summary.rest_secs;
         if summary.duty_secs > 0 {
             total.days += 1;
+        }
+        // 已封口过去日：不含今天与未闭合 open day；seal 失败 / 缓存无效时由 live_days 补口。
+        if day != today && Some(day) != open_day {
+            total.history_duty_secs += summary.duty_secs;
+            total.history_work_secs += summary.work_secs;
+            total.history_rest_secs += summary.rest_secs;
+            if summary.duty_secs > 0 {
+                total.history_days += 1;
+            }
         }
     }
     Ok(total)
@@ -631,13 +742,19 @@ pub(crate) fn beat_after_action<C: Clock>(ctx: &AppContext<C>) {
 }
 
 /// 启动迁移的失败处置：**不阻断启动**（新代码只读流水，旧表留着无害）；失败双写（控制台 + `diag` 落档）、下次启动重试。
-pub(crate) fn migrate_on_start<C: Clock>(ctx: &AppContext<C>, now_secs: i64) {
+/// # 返回
+/// `true` = 迁移成功 / 无需迁移（全新库或已迁移）；`false` = 迁移失败，调用方不得清空 `days` 重建。
+pub(crate) fn migrate_on_start<C: Clock>(ctx: &AppContext<C>, now_secs: i64) -> bool {
     match migrate_inner(ctx, now_secs) {
         Ok(Some(report)) => {
             crate::warn_diag(&format!("启动迁移：已迁旧班行 {} 行", report.workdays_rows));
+            true
         }
-        Ok(None) => {}
-        Err(err) => crate::warn_diag(&format!("启动迁移未完成（旧表保留，下次启动重试）：{err}")),
+        Ok(None) => true,
+        Err(err) => {
+            crate::warn_diag(&format!("启动迁移未完成（旧表保留，下次启动重试）：{err}"));
+            false
+        }
     }
 }
 
@@ -1426,6 +1543,11 @@ mod tests {
             ])
             .unwrap();
         assert_eq!(seal_days_inner(&ctx, now).unwrap(), 1);
+        ctx.storage
+            .lock()
+            .unwrap()
+            .schema_set(DAYS_REV_KEY, DAYS_REV)
+            .unwrap();
         let date = Local
             .timestamp_opt(yesterday0, 0)
             .single()
@@ -1442,6 +1564,244 @@ mod tests {
         let total = workday_total_inner(&ctx, now).unwrap();
         assert_eq!(total.work_secs, 7_200, "总额取汇总值（今天无记录）");
         assert_eq!(total.days, 1, "有数据天数按汇总行计");
+    }
+
+    /// PL031：`days_rev` 缺失时周卡 / 总额不读旧汇总，全部过去日现算。
+    #[test]
+    fn stale_rollup_ignored_when_days_rev_missing() {
+        let ctx = ctx(FakeClock::new());
+        let now = now_secs(&ctx).unwrap();
+        let today0 = local_day_start(now).unwrap();
+        let yesterday0 = today0 - 86_400;
+        ctx.storage
+            .lock()
+            .unwrap()
+            .insert_events(&[
+                (yesterday0 + 9 * 3_600, EventKind::ClockIn),
+                (yesterday0 + 9 * 3_600, EventKind::SegmentStart),
+                (yesterday0 + 10 * 3_600, EventKind::SegmentEnd),
+                (yesterday0 + 10 * 3_600, EventKind::ClockOut),
+            ])
+            .unwrap();
+        assert_eq!(seal_days_inner(&ctx, now).unwrap(), 1);
+        let date = Local
+            .timestamp_opt(yesterday0, 0)
+            .single()
+            .unwrap()
+            .format("%Y-%m-%d")
+            .to_string();
+        let mut row = ctx.storage.lock().unwrap().day_get(&date).unwrap().unwrap();
+        row.work_secs = 7_200;
+        row.duty_secs = 8_100;
+        ctx.storage.lock().unwrap().day_upsert(&row).unwrap();
+
+        let week = week_detail_inner(&ctx, 0, now).unwrap();
+        assert!(
+            week.iter().all(|d| d.work_secs != 7_200),
+            "days_rev 缺失时不得读旧汇总"
+        );
+        let total = workday_total_inner(&ctx, now).unwrap();
+        assert_eq!(total.work_secs, 3_600, "总额走流水现算");
+        assert_eq!(total.days, 1);
+    }
+
+    /// PL031：days_rev 重建清空旧行并按新归约重滚；二次运行幂等。
+    #[test]
+    fn rebuild_days_for_rev_replaces_stale_rollup() {
+        let ctx = ctx(FakeClock::new());
+        let now = now_secs(&ctx).unwrap();
+        let today0 = local_day_start(now).unwrap();
+        let yesterday0 = today0 - 86_400;
+        ctx.storage
+            .lock()
+            .unwrap()
+            .insert_events(&[
+                (yesterday0 + 9 * 3_600, EventKind::ClockIn),
+                (yesterday0 + 9 * 3_600, EventKind::SegmentStart),
+                (yesterday0 + 10 * 3_600, EventKind::SegmentEnd),
+                (yesterday0 + 10 * 3_600 + 5, EventKind::SegmentStart),
+                (yesterday0 + 11 * 3_600, EventKind::SegmentEnd),
+                (yesterday0 + 11 * 3_600, EventKind::ClockOut),
+            ])
+            .unwrap();
+        assert_eq!(seal_days_inner(&ctx, now).unwrap(), 1);
+        let date = Local
+            .timestamp_opt(yesterday0, 0)
+            .single()
+            .unwrap()
+            .format("%Y-%m-%d")
+            .to_string();
+        let mut stale = ctx.storage.lock().unwrap().day_get(&date).unwrap().unwrap();
+        stale.work_secs = 2 * 3_600 - 5;
+        stale.rest_secs = 5;
+        stale.duty_secs = 2 * 3_600;
+        ctx.storage.lock().unwrap().day_upsert(&stale).unwrap();
+
+        rebuild_days_for_rev(&ctx, now).unwrap();
+        let row = ctx.storage.lock().unwrap().day_get(&date).unwrap().unwrap();
+        assert_eq!(row.work_secs, 2 * 3_600, "5s 休息已并进工作");
+        assert_eq!(row.rest_secs, 0);
+        assert_eq!(row.duty_secs, 2 * 3_600);
+        assert_eq!(
+            ctx.storage
+                .lock()
+                .unwrap()
+                .schema_get(DAYS_REV_KEY)
+                .unwrap()
+                .as_deref(),
+            Some(DAYS_REV)
+        );
+
+        rebuild_days_for_rev(&ctx, now).unwrap();
+        let again = ctx.storage.lock().unwrap().day_get(&date).unwrap().unwrap();
+        assert_eq!(again, row, "已置版本后重建幂等");
+    }
+
+    /// PL031：版本纯判据与 all_past_days 不依赖 days 行。
+    #[test]
+    fn days_rev_predicate_and_all_past_days() {
+        assert!(needs_days_rebuild(None));
+        assert!(needs_days_rebuild(Some("0")));
+        assert!(!needs_days_rebuild(Some(DAYS_REV)));
+
+        let now = 1_700_000_000;
+        let today = local_day_start(now).unwrap();
+        let first_at = today - 3 * 86_400 + 9 * 3_600;
+        let days = all_past_days(first_at, today, now).unwrap();
+        assert_eq!(days.len(), 3);
+        assert!(days.contains(&(today - 86_400)));
+        assert!(!days.contains(&today));
+    }
+
+    /// PL031：迁移失败返回 false，且不得置 days_rev；全新库返回 true。
+    #[test]
+    fn migrate_on_start_gate() {
+        let fresh = ctx(FakeClock::new());
+        assert!(migrate_on_start(&fresh, 1_700_000_000));
+        assert!(fresh
+            .storage
+            .lock()
+            .unwrap()
+            .schema_get(DAYS_REV_KEY)
+            .unwrap()
+            .is_none());
+
+        let bad = ctx(FakeClock::new());
+        bad.storage
+            .lock()
+            .unwrap()
+            .create_legacy_tables_for_test()
+            .unwrap();
+        bad.storage
+            .lock()
+            .unwrap()
+            .insert_legacy_rows_for_test(1_000, None, None)
+            .unwrap();
+        assert!(!migrate_on_start(&bad, 1_700_000_000));
+        assert!(bad
+            .storage
+            .lock()
+            .unwrap()
+            .schema_get(DAYS_REV_KEY)
+            .unwrap()
+            .is_none());
+    }
+
+    /// PL031 #15：历史字段只算已封口日；今天的实时记录只进 total。
+    #[test]
+    fn history_fields_exclude_today() {
+        let clock = FakeClock::new();
+        clock.advance(Duration::from_secs(3_600));
+        let ctx = ctx(clock);
+        let now = now_secs(&ctx).unwrap();
+        let today0 = local_day_start(now).unwrap();
+        ctx.storage
+            .lock()
+            .unwrap()
+            .insert_events(&[
+                (today0, EventKind::ClockIn),
+                (today0, EventKind::SegmentStart),
+                (today0 + 600, EventKind::SegmentEnd),
+                (today0 + 600, EventKind::ClockOut),
+            ])
+            .unwrap();
+        rebuild_days_for_rev(&ctx, now).unwrap();
+        let total = workday_total_inner(&ctx, now).unwrap();
+        assert_eq!(total.days, 1);
+        assert_eq!(total.work_secs, 600);
+        assert_eq!(total.history_days, 0, "今天不进历史平均");
+        assert_eq!(total.history_work_secs, 0);
+        assert_eq!(total.history_duty_secs, 0);
+    }
+
+    /// PL031 #15：已封口过去日进历史；今天只进 total。
+    #[test]
+    fn history_fields_use_completed_days_only() {
+        let clock = FakeClock::new();
+        clock.advance(Duration::from_secs(18 * 3_600));
+        let ctx = ctx(clock);
+        let now = now_secs(&ctx).unwrap();
+        let today0 = local_day_start(now).unwrap();
+        let yesterday0 = today0 - 86_400;
+        ctx.storage
+            .lock()
+            .unwrap()
+            .insert_events(&[
+                (yesterday0 + 9 * 3_600, EventKind::ClockIn),
+                (yesterday0 + 9 * 3_600, EventKind::SegmentStart),
+                (yesterday0 + 17 * 3_600, EventKind::SegmentEnd),
+                (yesterday0 + 17 * 3_600, EventKind::ClockOut),
+                (today0 + 9 * 3_600, EventKind::ClockIn),
+                (today0 + 9 * 3_600, EventKind::SegmentStart),
+                (today0 + 10 * 3_600, EventKind::SegmentEnd),
+                (today0 + 10 * 3_600, EventKind::ClockOut),
+            ])
+            .unwrap();
+        rebuild_days_for_rev(&ctx, now).unwrap();
+        let total = workday_total_inner(&ctx, now).unwrap();
+        assert_eq!(total.days, 2);
+        assert_eq!(total.work_secs, 9 * 3_600);
+        assert_eq!(total.history_days, 1);
+        assert_eq!(total.history_work_secs, 8 * 3_600);
+        assert_eq!(total.history_duty_secs, 8 * 3_600);
+    }
+
+    /// PL031：吸附后的日摘要 / 周卡 / 总额口径一致（5s 休息并入工作）。
+    #[test]
+    fn snap_consistency_week_and_total() {
+        let clock = FakeClock::new();
+        clock.advance(Duration::from_secs(18 * 3_600));
+        let ctx = ctx(clock);
+        let now = now_secs(&ctx).unwrap();
+        let today0 = local_day_start(now).unwrap();
+        let yesterday0 = today0 - 86_400;
+        ctx.storage
+            .lock()
+            .unwrap()
+            .insert_events(&[
+                (yesterday0 + 9 * 3_600, EventKind::ClockIn),
+                (yesterday0 + 9 * 3_600, EventKind::SegmentStart),
+                (yesterday0 + 10 * 3_600, EventKind::SegmentEnd),
+                (yesterday0 + 10 * 3_600 + 5, EventKind::SegmentStart),
+                (yesterday0 + 11 * 3_600, EventKind::SegmentEnd),
+                (yesterday0 + 11 * 3_600, EventKind::ClockOut),
+            ])
+            .unwrap();
+        rebuild_days_for_rev(&ctx, now).unwrap();
+        let live = day_summary_inner(&ctx, -1, now).unwrap();
+        assert_eq!(live.work_secs, 2 * 3_600);
+        assert_eq!(live.rest_secs, 0);
+        assert_eq!(live.blocks.len(), 1);
+
+        let week = week_detail_inner(&ctx, 0, now).unwrap();
+        let day = week.iter().find(|d| d.work_secs == 2 * 3_600).unwrap();
+        assert_eq!(day.duty_secs, 2 * 3_600);
+
+        let total = workday_total_inner(&ctx, now).unwrap();
+        assert_eq!(total.work_secs, 2 * 3_600);
+        assert_eq!(total.days, 1);
+        assert_eq!(total.history_days, 1);
+        assert_eq!(total.history_work_secs, 2 * 3_600);
     }
 
     /// PL027.7：末窗未关的过去日不滚（跨零点在岗班 → 该打卡日未封口）。

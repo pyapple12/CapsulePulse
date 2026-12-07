@@ -58,6 +58,13 @@ Windows 10 / 11（64 位）。玻璃观感依赖系统合成器：**平时窗口
 
 ## 更新日志
 
+### v0.2.3（统计基准与短块吸附）
+
+- 统计基准：历史平均只算已封口日，今天不再进分母；首日三值不再假 0%
+- 周卡：无历史日均显示「—」；6 小时基线仅作无历史兜底，均线留 15% 顶部余量
+- 短块吸附：<60 秒的误触反向块并入同类，在岗总时长不变
+- 汇总缓存：days_rev 一次性重建；迁移失败不重建；缓存失效逐日现算
+
 ### v0.2.2（多语言与修复合集）
 
 - 中英双语：界面 / 托盘菜单 / 悬浮卡 / 提醒通知统一切换，可跟随系统或设置里手动选择
@@ -91,7 +98,7 @@ Windows 10 / 11（64 位）。玻璃观感依赖系统合成器：**平时窗口
 
 ---
 
-CapsulePulse V0.2.2 · 仅用于学习与交流
+CapsulePulse V0.2.3 · 仅用于学习与交流
 
 ---
 
@@ -155,6 +162,13 @@ Windows 10 / 11 (64-bit). The glass look depends on the system compositor: the w
 
 ## Changelog
 
+### v0.2.3 (stats baseline + short-block snapping)
+
+- Stats baseline: historical averages use completed days only; today no longer enters the denominator, so day one stops showing a fake 0%
+- Week card: with no history the daily average shows "—"; the 6h baseline is a no-history fallback only, and the average line keeps 15% headroom
+- Short-block snapping: opposite blocks shorter than 60s between matching neighbours merge into the same kind; on-duty total is unchanged
+- Summary cache: one-time days_rev rebuild; failed migration skips rebuild; an invalid cache falls back to live per-day reduction
+
 ### v0.2.2 (bilingual + fixes)
 
 - Chinese / English across the UI, tray menu, hover card and reminder notifications; follow the system or choose manually in settings
@@ -188,4 +202,4 @@ Windows 10 / 11 (64-bit). The glass look depends on the system compositor: the w
 
 ---
 
-CapsulePulse V0.2.2 · For learning and exchange only
+CapsulePulse V0.2.3 · For learning and exchange only

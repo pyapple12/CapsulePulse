@@ -55,7 +55,17 @@ vi.mock("@tauri-apps/api/core", () => ({
       return structuredClone(state.week);
     }
     if (cmd === "workday_total") {
-      return { duty_secs: 3_600, work_secs: 2_400, rest_secs: 1_200, days: 1, first_offset: -1 };
+      return {
+        duty_secs: 3_600,
+        work_secs: 2_400,
+        rest_secs: 1_200,
+        days: 1,
+        history_days: 1,
+        history_duty_secs: 3_600,
+        history_work_secs: 2_400,
+        history_rest_secs: 1_200,
+        first_offset: -1,
+      };
     }
     return null;
   },
