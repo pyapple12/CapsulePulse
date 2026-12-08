@@ -13,6 +13,28 @@
   justify-content: center;
   background: rgba(0, 0, 0, 0.32); /* CT 黑纱系中性遮罩（被盖内容自雾化由 glass.css :has 承担） */
 }
+/* 确认框出现 / 收起（PATCH016）：transition 只写 active 类，且只作用于确认框——
+   .sheet 是共享类（设置板 .board-glass.sheet / 统计板翻面 .flip-face.sheet），禁止在基类加过渡 */
+.confirm-enter-active,
+.confirm-leave-active {
+  transition: opacity 220ms ease;
+}
+.confirm-enter-active .sheet,
+.confirm-leave-active .sheet {
+  transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.confirm-leave-active,
+.confirm-leave-active .sheet {
+  transition-duration: 160ms; /* 收起比出现快（160 vs 220） */
+}
+.confirm-enter-from,
+.confirm-leave-to {
+  opacity: 0;
+}
+.confirm-enter-from .sheet,
+.confirm-leave-to .sheet {
+  transform: scale(0.92);
+}
 .sheet {
   width: calc(100% - 36px);
   border-radius: var(--radius-board);
@@ -295,4 +317,95 @@
 #stats-board.open .board-glass {
   transform: scale(1);
   transition: transform 0.4s cubic-bezier(0.34, 1.4, 0.64, 1); /* 开板保留轻微回弹 */
+}
+
+/* ============================================================
+   打卡 / 下班成功庆祝层（PATCH016）：窗口级一次性层，App 顶层、
+   .content 之外（避免 :has(.overlay) 自雾化 filter 糊掉）；
+   扫光 600ms、文案 pop 700ms，App 侧 750ms 清理
+   ============================================================ */
+.celebrate {
+  position: absolute;
+  inset: 0;
+  z-index: 30; /* 高于确认框 20 / 两板 20 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+.celebrate.in {
+  --tone: var(--work);
+}
+.celebrate.out {
+  --tone: var(--rest);
+}
+/* 斜向光带：元素宽 45% 窗口、起点在左外；keyframes 内保留 rotate，否则扫光会摆正 */
+.celebrate-shine {
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: -45%;
+  width: 45%;
+  background: linear-gradient(
+    105deg,
+    transparent,
+    color-mix(in srgb, var(--tone) 55%, transparent),
+    transparent
+  );
+  animation: celebrate-sweep 600ms ease-out both; /* both：首帧透明 + 末帧保持（否则闪回左侧） */
+}
+.celebrate-text {
+  position: relative;
+  z-index: 1;
+  color: var(--tone);
+  font-size: 20px;
+  font-weight: 800;
+  text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.6);
+  animation: celebrate-pop 700ms cubic-bezier(0.23, 1, 0.32, 1) both; /* 末段淡出 + 保持末帧 */
+}
+@keyframes celebrate-sweep {
+  0% {
+    opacity: 0;
+    transform: rotate(10deg) translateX(0);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(10deg) translateX(320%);
+  }
+}
+@keyframes celebrate-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  15% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 动效退避（PATCH016）：确认框在全局退避（App.vue 的 * 0.01ms !important）下已是直切，
+   这里只显式取消缩放；庆祝层隐藏扫光、文案静态显示至 750ms 清理 */
+@media (prefers-reduced-motion: reduce) {
+  .confirm-enter-from .sheet,
+  .confirm-leave-to .sheet {
+    transform: none;
+  }
+  .celebrate-shine {
+    display: none;
+  }
+  .celebrate-text {
+    animation: none;
+  }
 }

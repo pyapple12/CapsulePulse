@@ -40,6 +40,7 @@
 
 ### PATCH 小修方案
 
+- **PATCH016 打卡 / 下班确认动效**（2026-12-08 立项；用户定案 v0.2.5 取消、并入 v0.2.4；确认框出现 / 收起过渡 + 成功后窗口级扫光 + 文案弹跳；尊重 reduced-motion；方向 B+C；已发布 v0.2.4，2026-12-09）→ 附录 PATCH016
 - **PATCH015 跨零点班表盘分圈基准修复**（2026-12-01 立项并当日收口，V0.2.1；来源 = issue #1——跨零点后才开始的工作 / 休息段被画到外圈：根因 `splitByRing` 取"每段自己那天的零点"当基准；修法 = 基准改**数据日零点**、抽纯函数 `ui/src/dial-rings.ts`（基准显式入参）+ 5 条纯函数 + 1 条组件接线用例；`npm test` 14 用例、`vue-tsc` 0、全门禁绿、live 实机签认）→ 附录 PATCH015
 - **PATCH014 审计观察项可修项清理**（2026-10-18 立项并当日收口，V0.1.9.9；来源 = 审计观察项全量整理后的丙类 11 条——`.1` `BOARD_LEFT` 12→14 对齐 CSS 现行几何（开板飞出原点偏 2px）/ `.2` 自动下班默认值提常量 `AUTO_OUT_DEFAULT_HOURS` / `.3` `StatsView` 周卡均线局部变量改名（异单位同名遮蔽）/ `.4` 测试基准常量 `DAY`→`BASE_TS`（名不副实）/ `.5` `pub(crate) mod aumid`（零外部消费者）/ `.6` `cfg(test)` 助手四处收 `pub(crate)` / `.7` DEV 基座补两条命令路由 / `.8` 表盘冒号色改走 `var(--work)` 令牌 / `.9` 删两处无主 `eslint-disable`（`v-html` 处改记用途说明）/ `.10` `SECS_PER_HOUR` 单一来源（改引 9 处生产算术）/ `.11` 抽 `day_key` 日零时刻键助手；静态探针 11 项改前全红 → 改后全绿，`cargo test` 223 与改前同数 ⇒ 零行为变化）→ 附录 PATCH014
 - **PATCH013 窗口 / 任务栏图标"发糊"根因修复**（2026-10-17 立项并当日收口，V0.1.9.3；ICO 首帧被当作唯一窗口图标 ⇒ 改按 exe 内嵌多帧资源取尺寸（`window_icon.rs`）；图标生成脚本迁入 `core/icons/`）→ 附录 PATCH013
@@ -82,7 +83,7 @@
 
 ## 二、待完成
 
-（当前在办：暂无；PL032 玻璃单一形态（删除主题机制）已收口（v0.2.4，本次不发版；#10 / #11 / #12；见附录 PL032）；PL031 已发布（v0.2.3，2026-12-07；#15 / #16；见附录 PL031）；PL030 已发布（v0.2.2，2026-12-06；见附录 PL030）；后续：Phase 7 三端适配（见计划书 §7，未立项）；远期与遗留项见 `y.problems.md`——**开放**：#1 macOS/Linux 适配、#6 周卡 delta 与周起始日可配置、#13 打卡 / 下班确认流动效（增卖点）、#14 macOS/Linux 单实例判重缺失；**已解决（v0.2.3）**：#15 首日 / 首周统计均线与尺度失真、#16 短块吸附（分钟级 blip 并入同类块）；**已销项**：#2（通知署名——PATCH012 AUMID 自注册，2026-12-06 用户确认已显示 CapsulePulse）、#4（自动下班文案条启动竞态——FIX011.10 存槽 + 挂载 / 聚焦 / 30s 补拉覆盖，2026-12-06 关）、#5（锁中毒误报）、#7（电池口径）、#8（端头节点 / 底轨）、#9（跨零点视图）；**随主题删除而消解**：#10 步进器内环暗值；**定案不实现**：#3（paths 地标校验 / 缓存——2026-12-06 定案不适用，见 y.problems #3）、#11 浅色主题整体复核、#12 主题三态持久化（#11 / #12 于 2026-12-08 定案：玻璃暗色为唯一最终形态，不提供主题功能，见 PL032）。另：设置板"基准切换（平均/前日）"待讨论；版本排期见 [m.milestone.md](m.milestone.md)。）
+（当前在办：无（v0.2.4 已发布，2026-12-09：PL032 玻璃单一形态 + PATCH016 打卡 / 下班确认动效）；PL031 已发布（v0.2.3，2026-12-07；#15 / #16；见附录 PL031）；PL030 已发布（v0.2.2，2026-12-06；见附录 PL030）；后续：Phase 7 三端适配（见计划书 §7，未立项）；远期与遗留项见 `y.problems.md`——**开放**：#1 macOS/Linux 适配、#14 macOS/Linux 单实例判重缺失、#17 反复上下班的 0m 独立班次不吸附（口径豁免，等真实反馈）；**已解决（v0.2.4）**：#13 打卡 / 下班确认动效（PATCH016）；**已解决（v0.2.3）**：#15 首日 / 首周统计均线与尺度失真、#16 短块吸附（分钟级 blip 并入同类块）；**已销项**：#2（通知署名——PATCH012 AUMID 自注册，2026-12-06 用户确认已显示 CapsulePulse）、#4（自动下班文案条启动竞态——FIX011.10 存槽 + 挂载 / 聚焦 / 30s 补拉覆盖，2026-12-06 关）、#5（锁中毒误报）、#7（电池口径）、#8（端头节点 / 底轨）、#9（跨零点视图）；**随主题删除而消解**：#10 步进器内环暗值；**定案不实现**：#3（paths 地标校验 / 缓存——2026-12-06 定案不适用，见 y.problems #3）、#6 周卡 delta 与周起始日设置（2026-12-08 随 v0.2.5 取消）、#11 浅色主题整体复核、#12 主题三态持久化（#11 / #12 于 2026-12-08 定案：玻璃暗色为唯一最终形态，不提供主题功能，见 PL032）。另：设置板"基准切换（平均/前日）"已取消；版本排期见 [m.milestone.md](m.milestone.md)。）
 
 ## 三、主题规划
 
@@ -731,7 +732,7 @@
 - 五、三值百分比口径改造（用户定案，已实施）：由「占在岗份额」改为**各值相对其全历史平均的偏离**——平均 = 全历史总和 ÷ 有数据天数（当日 duty > 0 的本地日；三指标共用分母，与总日均同口径）。
   - 显示规则：整数百分比（四舍五入）、数字**不带** `+` / `−`；指示符动态三态——大于平均 `↑` 红、小于平均 `↓` 绿、四舍五入后 0% `=` 中性灰，箭头与数字同色；大数字保持卡色；**进度条逻辑不变**（仍按占在岗份额，文字与条不一致已确认接受）；在岗卡仍无条；无打卡日 / 历史平均为 0 ⇒ 三值显示 `na`。
   - 实施结论：三态由状态类驱动（`--danger` 纯红 / `--rest` 绿 / `--ink-2` 灰，置于三卡身份色规则之后以同特异性后位胜出）；`.tc-head` 加 `-4px` 后 `100%` 时行内容仍超出约 4.84px，如需真正宽松需 `-8px` 或去箭头。
-  - 本轮不做：设置板「基准切换（全历史平均 / 相比前日）」——用户提出，留待后续讨论。
+  - 本轮不做：设置板「基准切换（全历史平均 / 相比前日）」——用户提出，留待后续讨论（2026-12-08 已取消）。
 
 **明确不做**：不重构图谱渲染（仅补属性）；不清理历史日志（`data/pulse.log` 为运行时数据，用户可自行删除）；不改数据口径。
 
@@ -1539,7 +1540,7 @@
 
 ## 附录 PL031：统计基准与短块吸附（#15 / #16，v0.2.3；2026-12-07 立项）
 
-> 状态：✅ 已发布（v0.2.3，2026-12-07；`.1`–`.9` 已收口；提交 / tag / Release 随后执行）。
+> 状态：✅ 已发布（v0.2.3，2026-12-07；`.1`–`.9` 已收口；提交 / tag / Release 已执行）。
 > 来源：#15 / #16 见 `y.problems.md`；v0.2.3 排期见 `m.milestone.md`。
 > 定案：① #15 采用 A 方案——历史平均只算已封口日，无历史显示 `na`，不做时间进度归一化；② 周卡只用 6h 基线，无历史数字显示 `—`，均线留 15% 顶部余量；③ #16 阈值固定 60s，不做设置；④ 零新依赖，不改事件流水，只重建 `days` 派生缓存。
 
@@ -1599,7 +1600,7 @@
 6. **PL031.6** #15 边界与组件测试 / 类型 / 文案
 7. **PL031.7** live + 全门禁（用户确认首日 / 历史周一 / 5s / 重启持久性）
 8. **PL031.8** v0.2.3 发布资料（notes / 随包说明 / README 下载节 / 里程碑状态）
-9. **PL031.9** v0.2.3 提交 / tag / GitHub Release（已收口，随后执行）
+9. **PL031.9** v0.2.3 提交 / tag / GitHub Release（已收口，已执行）
 
 ### 四、风险与取舍
 
@@ -1638,7 +1639,7 @@
 
 ## 附录 PL032：玻璃单一形态（删除主题机制）（#10 / #11 / #12，v0.2.4；2026-12-08 立项）
 
-> 状态：✅ 已收口（2026-12-08；代码任务完成，本次不发版）。
+> 状态：✅ 已收口（2026-12-08；v0.2.4 已发布 2026-12-09）。
 > 来源：#10 / #11 / #12 见 `y.problems.md`；v0.2.4 排期见 `m.milestone.md`。
 > 定案（2026-12-08，用户）：玻璃透明以当前**暗色**为唯一最终形态，不提供主题 / 三态 / 跟随系统；删除已有浅色与跟随机制，不新增主题设置。主题功能若发展另立项目，不在本产品内做。
 
@@ -1725,7 +1726,7 @@
 4. **PL032.4** DWM 暗色固定开 + `ThemeChanged` 重声明 + `color-scheme: dark`（`glass_backdrop.rs` / `lib.rs` / `glass.css` / `style.css`）
 5. **PL032.5** 文档口径同步（AGENTS / 计划书 / y.problems / m.milestone / z.plan）
 6. **PL032.6** 编译与构建门禁（不做人工观感验证）
-7. **PL032.7** v0.2.4 发布（本次不发版）
+7. **PL032.7** v0.2.4 发布（2026-12-09 已发布）
 
 ### 五、风险与取舍
 
@@ -1739,3 +1740,105 @@
 - **视觉一致性**：深色系统逐屏观感不变；Windows 浅色系统下 DWM 背板由浅转深是本次目标（不是回归）；`.st-frame` 改 `var(--panel-ring)` 值相同，零变化。
 - **文档回潮**：`AGENTS.md` / 计划书 / y.problems 中**主题行**的“跟随系统 / 浅色”字样必须一次改净；`z.plan` PL016 附录的“浅色日后另立 PL”与 `y.problems` #11 / #12 的“原未来方案”已标为历史 / 已废止，避免后续按旧口径复活。
 - **改动面**：两块 CSS 删除 + 14 个令牌合并 + 一个属性 + 一行 `stroke` + 注释；DWM 两处 Rust（`glass_backdrop.rs` / `lib.rs`）+ `color-scheme`；零新依赖，Rust 源码有改动。
+
+## 附录 PATCH016：打卡 / 下班确认动效（#13，v0.2.4；2026-12-08 立项）
+
+> 状态：✅ 已完成（2026-12-09；v0.2.4 已发布；用户目测签认）。
+> 来源：#13 见 `y.problems.md`；v0.2.4 排期见 `m.milestone.md`。
+> 定案：只做打卡 / 下班确认动效；#6 周卡 delta / 周起始日设置均取消；不新增依赖；**不引入粒子**（不改 `ui/src/title-particles.ts`）。
+
+### 一、目标
+
+- 确认框出现 / 收起有过渡，不再是静态弹块。
+- 确认成功后一次性庆祝动效（打卡 / 下班各一套或共用一套）。
+- 尊重 `prefers-reduced-motion`：跳过扫光与缩放 / 弹跳；确认框直切（全应用统一退避，见措施 2）；庆祝层只留静态文案。
+- 不阻塞确认动作与后端落库；失败不庆祝。
+
+### 二、已定视觉方向（B+C）
+
+1. **出现 / 收起**：`.overlay` 透明度 + `.sheet` 缩放 `0.92 → 1`；出现 220ms、收起 160ms，`cubic-bezier(0.23, 1, 0.32, 1)`；只缩放 sheet，不缩放遮罩。
+2. **庆祝**：`App.vue` 顶层一次性层（`pointer-events: none`；文案动画 700ms / 扫光 600ms，清理计时 750ms）：
+   - 窗口级扫光：`.celebrate-shine` 自身作为斜向光带从左上扫过（光带元素宽 45%、`left: -45%`、`translateX` 扫过全窗，600ms ease-out），颜色按 mode；
+   - 文案弹跳：打卡「开工！」/ 下班「收工！」短句（**不用「上班啦 / 下班啦」**——与确认框文案 `app.confirmInMessage` 重复），`scale 0.96 → 1` + 上移淡入；
+   - 打卡用 `--work` 橙红，下班用 `--rest` 绿。
+3. **触发**：`onConfirmOk` 的 `await invoke(...)` 成功后调用 `playCelebration(mode)`；失败不庆祝；自动下班确认框只走 ConfirmModal 过渡，不庆祝。
+4. **reduced-motion**：确认框直切（`App.vue` 既有全局退避把 transition / animation 压到 0.01ms，见措施 2）、无 transform（`enter-from / leave-to` 的 scale 必须显式 `none`）；庆祝层保留静态文案至 750ms 清理，无扫光 / 无缩放 / 无弹跳。
+5. **时长**：出现 220ms；庆祝文案 700ms / 扫光 600ms、清理 750ms；收起 160ms。
+
+### 三、实现措施（文件 / 函数级）
+
+**1. `ui/components/ConfirmModal.vue`**
+
+- 用 `<Transition name="confirm">` 包住 `v-if="open"` 的 `.overlay`；脚本 props / emit 不变。
+- 文件头注释“display 直切零过渡”改为 PATCH016 过渡说明。
+- 自动下班确认框复用同一组件，因此自动获得过渡；不额外加逻辑。
+
+**2. `ui/src/styles/boards.css`**
+
+- 过渡只写在 active 类、且只作用于确认框（`.overlay` 仅 ConfirmModal 使用；`.sheet` 是共享类，禁止在基类加 transition）：
+  ```css
+  .confirm-enter-active,
+  .confirm-leave-active {
+    transition: opacity 220ms ease;
+  }
+  .confirm-enter-active .sheet,
+  .confirm-leave-active .sheet {
+    transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .confirm-leave-active,
+  .confirm-leave-active .sheet {
+    transition-duration: 160ms;
+  }
+  .confirm-enter-from,
+  .confirm-leave-to {
+    opacity: 0;
+  }
+  .confirm-enter-from .sheet,
+  .confirm-leave-to .sheet {
+    transform: scale(0.92);
+  }
+  ```
+- 新增 `.celebrate` / `.celebrate-shine` / `.celebrate-text`（放 `.overlay` / `.sheet` 规则之后）：`.celebrate` 绝对定位 `inset: 0`、`z-index: 30`、`pointer-events: none`、`display: flex` 居中、`overflow: hidden`，用 `--tone` 收口颜色（`.celebrate.in { --tone: var(--work) }`、`.celebrate.out { --tone: var(--rest) }`）；`.celebrate-shine` 光带自身定位 `top: -20%; bottom: -20%; left: -45%; width: 45%`，`background: linear-gradient(105deg, transparent, color-mix(in srgb, var(--tone) 55%, transparent), transparent)`，`transform: rotate(10deg)`，`@keyframes celebrate-sweep` 从 `rotate(10deg) translateX(0)` 到 `rotate(10deg) translateX(320%)`（**keyframes 内保留 rotate，否则扫光会摆正**）、600ms `ease-out` + `both`（keyframes 内 `0%` 透明 → `20%` 全亮 → `100%` 透明；**`both` 保持末帧并让首帧即透明**，否则 600ms 后光带会闪回左侧、首帧可能闪亮）；`.celebrate-text` 相对定位、`z-index: 1`、**`color: var(--tone)`**、`font-size: 20px`、`font-weight: 800`、`text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.6)`（基准值，live 可整定），`@keyframes celebrate-pop` 700ms `cubic-bezier(0.23, 1, 0.32, 1)` 四段：`0%` `opacity 0` + `translateY(8px) scale(0.96)` → `15%` `opacity 1` → `70%` 保持 → `100%` `opacity 0`（**末段淡出，避免 750ms 移除时硬切**），动画写 `both`（**保持末帧**，否则 700ms 后文案会闪回）。
+- `@media (prefers-reduced-motion: reduce)`（放文件末尾）：**不要写 120ms**——`App.vue` 的“动效退避”块（`@media (prefers-reduced-motion: reduce)` 内全局 `*, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important }`）会覆盖它，确认框实际为直切；本块只补 `.confirm-enter-from .sheet, .confirm-leave-to .sheet { transform: none }`（显式无缩放）、`.celebrate-shine { display: none }`、`.celebrate-text { animation: none }`（静态文案保留至 750ms 清理）。
+
+**3. `ui/App.vue`**
+
+- 新增 `let celebrateSeq = 0`、`celebrate = ref<{ mode: "in" | "out"; key: number } | null>(null)`、`celebrateTimer`、`playCelebration(mode)`（清旧 timer；`key: ++celebrateSeq`——`v-if` 下连续两次庆祝会复用 DOM、CSS 动画不重启，靠 `:key` 强制重建；**750ms** 后清空，给 700ms 动画留末帧）。
+- `onConfirmOk`：保留 `mode` 快照；`confirmMode.value = null`；用成功标记（`let ok = false; try { await invoke(...); ok = true; } catch {...}`），**同一次改动把现有两处 `!actionError.value` 成功判定统一替换为 `ok`**（避免双源），`try/catch` 结束后 `if (ok) playCelebration(mode)`；失败不庆祝。
+- 模板：**放在 `.content` 外、ConfirmModal 旁**，用 `v-if` + `:key`（**不再包 `<Transition>`**）：`<div v-if="celebrate" :key="celebrate.key" class="celebrate" :class="celebrate.mode" aria-hidden="true"><span class="celebrate-shine" /><span class="celebrate-text">{{ t(celebrate.mode === "in" ? "celebrate.in" : "celebrate.out") }}</span></div>`。
+- 确认框收起期间庆祝层可与其叠化（z-index 30、在 `.content` 外），不额外延迟。
+- `onUnmounted` 清 `celebrateTimer`。
+- `onAutoOutClockOut` / `onAutoOutOvertime` 不调用 `playCelebration`。
+
+**4. `ui/src/i18n.ts`**
+
+- 新增 `celebrate.in`（中文「开工！」/ English `Let's go!`）、`celebrate.out`（「收工！」/ `Day done!`）；`zhCN` 与 `enUS` 双字典成对新增（`MessageKey` 类型强制，漏英文直接 TS 报错）。
+- `ui/tests/i18n.spec.ts` 的 `budgets` 表补 `celebrate.in: 12`、`celebrate.out: 12`，保持“英文长文案不超预算”纪律。
+
+**5. `ui/tests/confirm-motion.spec.ts`**（2026-12-09 定案：只做组件级，不挂载 App）
+
+- `mount(ConfirmModal, { props: { open: true, title, message } })` → `.overlay` 存在；`setProps({ open: false })` + `await nextTick()` → `.overlay` 移除。
+- **保持 Vue Test Utils 默认 Transition stub**（不要设 `global.stubs.transition = false`——`false` 会关闭自动 stub、启用真实 Transition），让 DOM 立即切换。
+- 不测 CSS（jsdom 不算样式）；不挂载 App（仓库无 App 挂载基座——`PL030.6` 的字典断言已由 `ui/tests/i18n.spec.ts` 覆盖，只是没有挂 App 的 mock 基座；`@tauri-apps/api/window` / 7 个 `listen` / 初始取数 / canvas 的 mock 面过大）。
+- 庆祝层触发（成功显示 / 失败不显示 / 自动下班不庆祝）由 `.5` 代码走查 + live 目测覆盖。
+
+### 四、验收
+
+- 打卡 / 下班确认框出现 / 收起有缩放淡入；自动下班框同样过渡但不庆祝。
+- 打卡成功显示「开工！」橙红扫光；下班成功显示「收工！」绿扫光；失败不显示。
+- `prefers-reduced-motion` 下确认框直切（全局退避 0.01ms）、无扫光 / 无缩放 / 无弹跳（`enter-from / leave-to` 的 scale 已显式取消）；庆祝层保留静态文案至 750ms 清理。
+- 庆祝层 `pointer-events: none`，不挡后续操作；清理计时 750ms 不切末帧。
+- `npm test` / `vue-tsc` / `npm run build` 全绿；live 先停运行实例（≥4 秒），再用 `npm run tauri dev`（或 `npm run build` + `cargo build` 后启动）目测签认。
+
+### 五、风险
+
+- 过渡只作用 `.sheet`，不要 transform `.overlay`（否则整块遮罩缩放；`.sheet` 是共享类，规则必须收窄为 `.confirm-*-active .sheet`，禁止加在 `.sheet` 基类）。
+- 收起 160ms 必须同时覆盖 `.confirm-leave-active .sheet`，否则 sheet 仍 220ms。
+- 庆祝必须在 `invoke` 成功后触发；成功判定统一用 `ok`，不能放在确认按钮点击时，否则失败也庆祝。
+- `.celebrate` 的 `z-index` 要高于板、`pointer-events: none`；放在 `.content` 外，避免自雾化 filter 糊掉；确认框收起期间允许叠化。
+- `reduced-motion` 分支与全局退避一致：确认框直切（0.01ms），庆祝层静态显示、无动画；**不要另写 120ms 覆盖**，否则会被 `App.vue` 的 `!important` 压掉、无效。
+- 扫光元素必须窄于窗口（45% 宽 + 起点在外），不能 `inset: 0` 后直接平移；否则扫不满或露边。
+- 两条动画必须带 `forwards` / `both`：否则扫光 600ms 后闪回左侧、文案 700ms 后闪回可见，750ms 移除前会穿帮。
+- 确认框移除后 `.content` 的 `filter` 雾化还有 0.35s 过渡（`glass.css`），会与庆祝扫光叠化——属预期，live 验收不要误判为闪烁。
+- 700ms 全窗扫光 + `.sheet` 的 `backdrop-filter` 在 WebView2 上可能掉帧；live 若明显卡顿，缩短扫光或降低渐变 alpha。
+- 不引入粒子 / 不改 `title-particles.ts`；粒子方案留以后另立 PATCH。

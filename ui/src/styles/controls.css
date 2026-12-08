@@ -53,6 +53,12 @@
   justify-content: center;
   gap: 8px;
   font-size: 13px;
+  white-space: nowrap; /* PATCH016 后修复：英文 CLOCK IN/OUT 不得折行 */
+}
+/* 英文：4px 字距在 126px 内放不下 "CLOCK IN"（8 字符含空格）⇒ 按语言收窄；
+   中文「上班 / 下班」保持设计定案的 4px 字距不变 */
+html[lang^="en"] .pill-cast {
+  letter-spacing: 1.5px;
 }
 /* pill：在辉光之外叠加"计时同款"阴影（base / hover / active 三态都保留，用户定案） */
 .pill-cast {

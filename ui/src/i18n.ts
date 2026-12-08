@@ -22,6 +22,8 @@ export const zhCN = {
   "app.confirmOutTitle": "打卡下班喽！",
   "app.confirmInMessage": "(・∀・) EXCITED 上班啦！",
   "app.confirmOutMessage": "＼(＾▽＾)／ YAY, Party!!!",
+  "celebrate.in": "开工！",
+  "celebrate.out": "收工！",
   "app.autoOutTitle": "即将自动下班",
   "app.autoOutMessage": "今日在岗累计满 {hours} 小时，到点将自动下班。",
   "app.autoOutNote": "剩余 {seconds} 秒",
@@ -120,6 +122,7 @@ export const zhCN = {
   "tray.quit": "退出",
 
   "hover.notClockedIn": "未在岗",
+  "hover.loading": "加载中…",
   "hover.paused": "暂下班",
   "hover.shift": "本班",
   "hover.overtime1": "1st 加班",
@@ -154,6 +157,8 @@ export const enUS: Record<keyof typeof zhCN, string> = {
   "app.confirmOutTitle": "Clock out?",
   "app.confirmInMessage": "(・∀・) Clocking in!",
   "app.confirmOutMessage": "＼(＾▽＾)／ Party!!!",
+  "celebrate.in": "Let's go!",
+  "celebrate.out": "Day done!",
   "app.autoOutTitle": "Auto clock-out soon",
   "app.autoOutMessage": "Duty reaches {hours}h; auto clock-out.",
   "app.autoOutNote": "{seconds}s left",
@@ -252,6 +257,7 @@ export const enUS: Record<keyof typeof zhCN, string> = {
   "tray.quit": "Quit",
 
   "hover.notClockedIn": "Off duty",
+  "hover.loading": "Loading…",
   "hover.paused": "Paused",
   "hover.shift": "This shift",
   "hover.overtime1": "1st overtime",

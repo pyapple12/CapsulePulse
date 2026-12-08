@@ -52,11 +52,20 @@
 
 ### 系统要求
 
-Windows 10 / 11（64 位）。玻璃观感依赖系统合成器：**平时窗口纯透明**（失焦带轻纱），**打开统计板 / 设置板且窗口聚焦时**才启用系统毛玻璃背板（Win11 22H2+ 效果最佳，旧版本回退为透明）；首次启动会写入一条**当前用户**的通知署名注册表项（`HKCU\SOFTWARE\Classes\AppUserModelId\com.pyapple12.capsule-pulse`），让系统通知正确署名 CapsulePulse 并带图标——不需要管理员权限，可随时删除（下次启动会重建）。
+Windows 10 / 11（64 位）。玻璃观感依赖系统合成器：**平时窗口纯透明**（失焦带轻纱），**打开统计板 / 设置板且窗口聚焦时**才启用系统毛玻璃背板（Win11 22H2+ 效果最佳，旧版本回退为透明）；玻璃为**单一暗色形态**，不提供主题 / 跟随系统设置，Windows 浅色系统下同样保持深色观感；首次启动会写入一条**当前用户**的通知署名注册表项（`HKCU\SOFTWARE\Classes\AppUserModelId\com.pyapple12.capsule-pulse`），让系统通知正确署名 CapsulePulse 并带图标——不需要管理员权限，可随时删除（下次启动会重建）。
 
 ---
 
 ## 更新日志
+
+### v0.2.4（玻璃单一形态与确认动效）
+
+- 玻璃形态收敛：删除主题三态与浅色 / 跟随机制，玻璃暗色为唯一最终形态；不提供主题设置
+- Windows 浅色系统下保持深色观感：DWM 暗色声明固定开，系统切换主题时自动重声明
+- 打卡 / 下班确认框：出现缩放淡入、收起缩放淡出，尊重「减少动效」
+- 成功庆祝：打卡「开工！」橙红扫光、下班「收工！」绿扫光 + 文案弹跳；失败与自动下班不庆祝
+- 英文打卡按钮 `CLOCK IN` / `CLOCK OUT` 不再折行
+- 托盘悬浮卡：数据未到时显示「加载中…」，拉取失败自动重试，避免启动早期空白
 
 ### v0.2.3（统计基准与短块吸附）
 
@@ -98,7 +107,7 @@ Windows 10 / 11（64 位）。玻璃观感依赖系统合成器：**平时窗口
 
 ---
 
-CapsulePulse V0.2.3 · 仅用于学习与交流
+CapsulePulse V0.2.4 · 仅用于学习与交流
 
 ---
 
@@ -156,11 +165,20 @@ Copy the `configs\` and `data\` folders next to the exe (settings + all records)
 
 ### Requirements
 
-Windows 10 / 11 (64-bit). The glass look depends on the system compositor: the window is **fully transparent by default** (a light veil when unfocused) and only uses the system frosted backdrop while a stats/settings board is open and the window is focused (best on Win11 22H2+; older builds fall back to transparent). The first launch writes one **current-user** notification-identity registry key (`HKCU\SOFTWARE\Classes\AppUserModelId\com.pyapple12.capsule-pulse`) so that system notifications are properly signed as CapsulePulse with its icon — no admin rights needed, safe to delete (it is recreated on the next launch).
+Windows 10 / 11 (64-bit). The glass look depends on the system compositor: the window is **fully transparent by default** (a light veil when unfocused) and only uses the system frosted backdrop while a stats/settings board is open and the window is focused (best on Win11 22H2+; older builds fall back to transparent). The glass is a **single dark form** with no theme / follow-system setting, and it stays dark on Windows light theme as well. The first launch writes one **current-user** notification-identity registry key (`HKCU\SOFTWARE\Classes\AppUserModelId\com.pyapple12.capsule-pulse`) so that system notifications are properly signed as CapsulePulse with its icon — no admin rights needed, safe to delete (it is recreated on the next launch).
 
 ---
 
 ## Changelog
+
+### v0.2.4 (single dark glass + confirm motion)
+
+- Glass is now a single dark form: removed the three-state theme and the light / follow-system machinery; no theme setting
+- The app stays dark on Windows light theme: the DWM dark-mode declaration is always on and re-asserted when the system theme changes
+- Clock-in / clock-out dialogs scale and fade in / out; reduced motion is respected
+- Success celebration: "Let's go!" orange-red sweep on clock-in, "Day done!" green sweep on clock-out, with a bouncy caption; none on failure or auto clock-out
+- English clock pill `CLOCK IN` / `CLOCK OUT` no longer wraps
+- Tray hover card: shows "Loading…" until data arrives and retries transient failures, avoiding a blank shell right after startup
 
 ### v0.2.3 (stats baseline + short-block snapping)
 
@@ -202,4 +220,4 @@ Windows 10 / 11 (64-bit). The glass look depends on the system compositor: the w
 
 ---
 
-CapsulePulse V0.2.3 · For learning and exchange only
+CapsulePulse V0.2.4 · For learning and exchange only

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-/** 打卡双向确认框（design .overlay .sheet 1:1 重装，PL019.2）：display 直切零过渡（设计无动画）。
+/** 打卡双向确认框（design .overlay .sheet 1:1 重装，PL019.2）：出现 / 收起过渡由 PATCH016 提供
+ * （`<Transition name="confirm">`：遮罩淡入、sheet 缩放；reduced-motion 走全局退避直切）。
  * 结构与文案照抄 design openConfirm（h4 + p + .acts 取消/确认）；必须放置于 .window 内——
  * glass.css :has(.overlay) 内容自雾化依赖该祖先关系（WebView2 透明窗 backdrop-filter 不渲染，
  * CT 技法：被盖内容 filter blur + 板上黑纱由 glass.css 差异档承担）。
@@ -31,20 +32,22 @@ const emit = defineEmits<{ confirm: []; cancel: [] }>();
 </script>
 
 <template>
-  <div v-if="open" class="overlay" role="alertdialog" :aria-label="title">
-    <div class="sheet">
-      <h4 :class="{ center: titleCenter }">{{ title }}</h4>
-      <p>{{ message }}</p>
-      <p v-if="note">{{ note }}</p>
-      <!-- PL028.4：按钮顺序按用户定案 = **确认在左、取消在右**（有意偏离 design 的"取消/确认"） -->
-      <div class="acts">
-        <button class="ok" type="button" @click="emit('confirm')">
-          {{ okText ?? t("confirm.ok") }}
-        </button>
-        <button v-if="cancelVisible !== false" type="button" @click="emit('cancel')">
-          {{ cancelText ?? t("confirm.cancel") }}
-        </button>
+  <Transition name="confirm">
+    <div v-if="open" class="overlay" role="alertdialog" :aria-label="title">
+      <div class="sheet">
+        <h4 :class="{ center: titleCenter }">{{ title }}</h4>
+        <p>{{ message }}</p>
+        <p v-if="note">{{ note }}</p>
+        <!-- PL028.4：按钮顺序按用户定案 = **确认在左、取消在右**（有意偏离 design 的"取消/确认"） -->
+        <div class="acts">
+          <button class="ok" type="button" @click="emit('confirm')">
+            {{ okText ?? t("confirm.ok") }}
+          </button>
+          <button v-if="cancelVisible !== false" type="button" @click="emit('cancel')">
+            {{ cancelText ?? t("confirm.cancel") }}
+          </button>
+        </div>
       </div>
     </div>
-  </div>
+  </Transition>
 </template>

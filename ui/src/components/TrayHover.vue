@@ -83,6 +83,22 @@ watch(summary, () => {
   void resizeToContent();
 });
 
+/** 概览拉取（失败自动重试 3 次 × 400ms）：应用启动早期 IPC / 存储未就绪时 summary 会保持 null，
+ * 悬浮卡成"纯黑空壳"；重试覆盖这类瞬时失败，仍失败则停在空态文案（不阻断窗口显隐） */
+let hoverRetries = 0;
+async function pullSummary(): Promise<void> {
+  try {
+    summary.value = await invoke<HoverSummary>("tray_hover");
+    hoverRetries = 0;
+  } catch (err) {
+    console.error("tray_hover 调用失败", err);
+    if (hoverRetries < 3) {
+      hoverRetries += 1;
+      window.setTimeout(() => void pullSummary(), 400);
+    }
+  }
+}
+
 onMounted(() => {
   // 高度链修正（PATCH007.3，抄 CT `TrayPreview.vue`）：`html`/`body`/`#app` 无显式高度时
   // `height: 100%` 会塌缩为内容高 ⇒ 窗体剩余区露出 webview 默认底（用户截图"两层"）。
@@ -111,9 +127,7 @@ onMounted(() => {
   void invoke<ReminderSettings>("get_settings")
     .then((settings) => initLanguage(settings.language))
     .catch((err) => console.error("get_settings 调用失败", err));
-  void invoke<HoverSummary>("tray_hover")
-    .then((value) => (summary.value = value))
-    .catch((err) => console.error("tray_hover 调用失败", err));
+  void pullSummary();
   listen<HoverSummary>("hover-update", (event) => {
     summary.value = event.payload;
   })
@@ -121,6 +135,8 @@ onMounted(() => {
       unlisten = un;
     })
     .catch((err) => console.error("hover-update 监听注册失败", err));
+  // 空态（summary 未到）也要量一次：占位文案有行高，避免窗口停在 HEIGHT_MIN 裁字
+  void resizeToContent();
 });
 
 onUnmounted(() => {
@@ -161,6 +177,9 @@ onUnmounted(() => {
           </div>
         </template>
       </template>
+      <div v-else class="row main">
+        <span class="label">{{ t("hover.loading") }}</span>
+      </div>
     </div>
   </div>
 </template>

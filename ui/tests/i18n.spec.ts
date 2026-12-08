@@ -43,6 +43,8 @@ describe("i18n 字典与切换（PL030）", () => {
       "settings.saveFail": 24,
       "app.autoOutMessage": 40,
       "app.recoveryBanner": 48,
+      "celebrate.in": 12,
+      "celebrate.out": 12,
       "app.settingsLoadFail": 32,
       "app.reminderListenFail": 26,
       "app.autoOutListenFail": 26,

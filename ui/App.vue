@@ -61,6 +61,10 @@ const actionError = ref("");
 const chimeRef = ref<HTMLAudioElement | null>(null);
 // PL005：打卡双向确认框（pill 在 TimerCard，方向经 clock 事件上抛，不直接执行）
 const confirmMode = ref<"in" | "out" | null>(null);
+// PATCH016：打卡 / 下班成功庆祝层（窗口级一次性层；文案 pop 700ms / 扫光 600ms，750ms 后清）
+let celebrateSeq = 0;
+const celebrate = ref<{ mode: "in" | "out"; key: number } | null>(null);
+let celebrateTimer: number | undefined;
 // 两板互斥（design：统计板/设置板飞出，开一关一）
 const statsOpen = ref(false);
 const autoOutVisible = ref(false);
@@ -572,7 +576,21 @@ watch([reminderVisible, autoOutVisible, recoveryNotice, actionError], () => {
   armBannerAutoHide();
 });
 
-/** 确认框确认：执行打卡 → 刷新在岗态与统计；失败经错误条可见（FIX002.3） */
+/** 庆祝层（PATCH016）：成功后播一次（打卡「开工！」橙红 / 下班「收工！」绿）；
+ * 750ms 清理给 700ms 文案动画留末帧；连续触发靠 key 重建 DOM 重启动画 */
+function playCelebration(mode: "in" | "out"): void {
+  if (celebrateTimer !== undefined) {
+    window.clearTimeout(celebrateTimer);
+  }
+  celebrate.value = { mode, key: ++celebrateSeq };
+  celebrateTimer = window.setTimeout(() => {
+    celebrate.value = null;
+    celebrateTimer = undefined;
+  }, 750);
+}
+
+/** 确认框确认：执行打卡 → 刷新在岗态与统计；失败经错误条可见（FIX002.3）。
+ * PATCH016：成功标记 `ok` 同时用于横幅清理与庆祝，失败不庆祝。 */
 async function onConfirmOk(): Promise<void> {
   const mode = confirmMode.value;
   confirmMode.value = null;
@@ -580,20 +598,26 @@ async function onConfirmOk(): Promise<void> {
     return;
   }
   actionError.value = "";
+  let ok = false;
   try {
     await invoke(mode === "in" ? "clock_in" : "clock_out");
+    ok = true;
   } catch (err) {
     actionError.value = t("app.clockInFail");
     console.error("打卡命令调用失败", err);
   }
   // 下班成功即清提醒条（FIX002.2：提醒触发后直接下班不再滞留）
-  if (mode === "out" && !actionError.value) {
+  if (mode === "out" && ok) {
     reminderVisible.value = false;
   }
   // 上班成功清双横幅（FIX005.1：新工作日开始，昨日提醒条/已自动下班条语境失效）
-  if (mode === "in" && !actionError.value) {
+  if (mode === "in" && ok) {
     reminderVisible.value = false;
     clearAutoOutBanner();
+  }
+  // PATCH016：只庆祝真正落库的成功；自动下班路径不走本函数
+  if (ok) {
+    playCelebration(mode);
   }
   void refreshStats();
   statsRefreshKey.value++;
@@ -812,6 +836,7 @@ onUnmounted(() => {
   window.clearTimeout(backdropOffTimer);
   window.clearTimeout(boardAutocloseTimer);
   window.clearTimeout(dragSafetyTimer);
+  window.clearTimeout(celebrateTimer);
   if (autoOutCountdown !== undefined) {
     window.clearInterval(autoOutCountdown);
   }
@@ -923,6 +948,21 @@ onUnmounted(() => {
       @confirm="onConfirmOk"
       @cancel="onConfirmCancel"
     />
+
+    <!-- PATCH016：打卡 / 下班成功庆祝层（窗口级扫光 + 文案弹跳；.content 外避免自雾化）。
+         无 Transition：子元素 CSS 动画 + 750ms 清理；key 递增强制重建以重启动画 -->
+    <div
+      v-if="celebrate"
+      :key="celebrate.key"
+      class="celebrate"
+      :class="celebrate.mode"
+      aria-hidden="true"
+    >
+      <span class="celebrate-shine" />
+      <span class="celebrate-text">{{
+        t(celebrate.mode === "in" ? "celebrate.in" : "celebrate.out")
+      }}</span>
+    </div>
 
     <!-- PL025.8 自动下班确认框（到点前 60s 弹出，复用同一形态）：倒计时 + 下班/加班
          FIX006.3：文案的"满 N 小时"只取后端 `budget_hours`（框仅在岗时开 ⇒ 该值必已填），
