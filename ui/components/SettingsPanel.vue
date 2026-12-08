@@ -637,7 +637,7 @@ watch(
       + 按下双速（CP stepper 同款：按下 `0.07s ease-out` 缩 `0.94`、松手 `0.22s
       cubic-bezier(0.23, 1, 0.32, 1)` 弹性回位；数值全同 stepper，不引新值）；
    ④ 投影**留在 `<svg>` 元素自身的 `box-shadow`**（不进 SVG 内容）：SVG 内的 drop-shadow 按
-      填充透明度衰减 —— 框面是半透明（暗主题 0.14）⇒ 投影几乎不可见（stepper 现即此状态）；
+      填充透明度衰减 —— 框面是半透明（暗色 0.14）⇒ 投影几乎不可见（stepper 现即此状态）；
       留在元素上则与改造前**逐像素一致**，且随该元素一起缩放（仍是一体）。
    按钮尺寸仍由文字内容决定（`min-width: 96px` + `padding: 6px 10px` 不动）。 */
 .hotkey-btn {
@@ -705,7 +705,7 @@ watch(
 .hotkey-btn.recording .hk-ring {
   stroke-width: 1.5;
 }
-/* 矢量文字：fill 跟按钮 color（--ink）；`text-shadow` 走继承（与改造前同一条链 ⇒ 暗主题那层
+/* 矢量文字：fill 跟按钮 color（--ink）；`text-shadow` 走继承（与改造前同一条链 ⇒ 暗色玻璃那层
    文字投影不变）；垂直定位按 em 盒居中（`dominant-baseline: central`，改完目测微调） */
 .hk-label {
   fill: currentColor;

@@ -17,7 +17,7 @@
   width: calc(100% - 36px);
   border-radius: var(--radius-board);
   padding: 12px;
-  background: var(--glass-bg-strong); /* 浮板补偿档（CT 定案，深浅同值） */
+  background: var(--glass-bg-strong); /* 浮板补偿档（CT 定案，单一暗色） */
   box-shadow: var(--glass-stroke), var(--rim-light), var(--panel-shadow), var(--shadow-candy);
   -webkit-backdrop-filter: blur(40px) saturate(1.6);
   backdrop-filter: blur(40px) saturate(1.6); /* 板下内容糊到不可辨（CT 实证定案） */
@@ -124,13 +124,8 @@
   transition-timing-function: ease-out;
 }
 .stepper-btn .st-frame {
-  fill: var(--panel-bg); /* 框面随主题（E 定案：SVG 结构保留只换色） */
-  stroke: rgba(
-    255,
-    255,
-    255,
-    0.14
-  ); /* 内环随主题（CT panel-stroke 暗值；0.5 锚点 + 1 描边 = 内贴 1px） */
+  fill: var(--panel-bg); /* 框面用 --panel-bg（单一暗色；E 定案：SVG 结构保留只换色） */
+  stroke: var(--panel-ring); /* 内环与录键按钮同一来源（--panel-ring；单一暗色形态） */
   stroke-width: 1;
 }
 .stepper-btn .st-glyph {

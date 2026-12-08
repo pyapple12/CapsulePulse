@@ -43,7 +43,7 @@
   align-items: center;
   justify-content: center;
   background: transparent;
-  color: #b5bac1; /* CT 静息灰（固定值不随主题） */
+  color: #b5bac1; /* CT 静息灰（固定值） */
   cursor: pointer;
   transition:
     background 0.2s ease,

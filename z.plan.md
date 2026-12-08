@@ -82,7 +82,7 @@
 
 ## 二、待完成
 
-（当前在办：暂无；PL031 已发布（v0.2.3，2026-12-07；#15 / #16；见附录 PL031）；PL030 已发布（v0.2.2，2026-12-06；见附录 PL030）；后续：Phase 7 三端适配（见计划书 §7，未立项）；远期与遗留项见 `y.problems.md`——**开放**：#1 macOS/Linux 适配、#6 周卡 delta 与周起始日可配置、#10 步进器内环暗值、#11 浅色主题整体复核、#12 主题三态持久化、#13 打卡 / 下班确认流动效（增卖点）、#14 macOS/Linux 单实例判重缺失；**已解决（v0.2.3）**：#15 首日 / 首周统计均线与尺度失真、#16 短块吸附（分钟级 blip 并入同类块）；**已销项**：#2（通知署名——PATCH012 AUMID 自注册，2026-12-06 用户确认已显示 CapsulePulse）、#4（自动下班文案条启动竞态——FIX011.10 存槽 + 挂载 / 聚焦 / 30s 补拉覆盖，2026-12-06 关）、#5（锁中毒误报）、#7（电池口径）、#8（端头节点 / 底轨）、#9（跨零点视图）；**定案不实现**：#3（paths 地标校验 / 缓存——2026-12-06 定案不适用，见 y.problems #3）。另：设置板"基准切换（平均/前日）"待讨论；版本排期见 [m.milestone.md](m.milestone.md)。）
+（当前在办：暂无；PL032 玻璃单一形态（删除主题机制）已收口（v0.2.4，本次不发版；#10 / #11 / #12；见附录 PL032）；PL031 已发布（v0.2.3，2026-12-07；#15 / #16；见附录 PL031）；PL030 已发布（v0.2.2，2026-12-06；见附录 PL030）；后续：Phase 7 三端适配（见计划书 §7，未立项）；远期与遗留项见 `y.problems.md`——**开放**：#1 macOS/Linux 适配、#6 周卡 delta 与周起始日可配置、#13 打卡 / 下班确认流动效（增卖点）、#14 macOS/Linux 单实例判重缺失；**已解决（v0.2.3）**：#15 首日 / 首周统计均线与尺度失真、#16 短块吸附（分钟级 blip 并入同类块）；**已销项**：#2（通知署名——PATCH012 AUMID 自注册，2026-12-06 用户确认已显示 CapsulePulse）、#4（自动下班文案条启动竞态——FIX011.10 存槽 + 挂载 / 聚焦 / 30s 补拉覆盖，2026-12-06 关）、#5（锁中毒误报）、#7（电池口径）、#8（端头节点 / 底轨）、#9（跨零点视图）；**随主题删除而消解**：#10 步进器内环暗值；**定案不实现**：#3（paths 地标校验 / 缓存——2026-12-06 定案不适用，见 y.problems #3）、#11 浅色主题整体复核、#12 主题三态持久化（#11 / #12 于 2026-12-08 定案：玻璃暗色为唯一最终形态，不提供主题功能，见 PL032）。另：设置板"基准切换（平均/前日）"待讨论；版本排期见 [m.milestone.md](m.milestone.md)。）
 
 ## 三、主题规划
 
@@ -658,7 +658,7 @@
 - `1` 节奏容量：对齐 CT 节奏，6 个 PL（PL016–PL021），每 PL 一条 commit 直干 main。
 - `2` 窗口：300×400 固定（可缩放与 min 夹取退役）。
 - `3` 严格照设计零裁定：结构 / 样式 / 文案 / 数值全部 1:1 复刻实验场，尺寸间距实测 design DOM、不发明数值。
-- `4` 单态外观：设计无主题分支（已验证全侧零 `prefers-color-scheme` / `data-theme`），不做双块、不迁主题切换——计划书 §4「跟随系统」由设计取代，属**有意分叉**；浅色日后需要则先在设计侧定稿再另立 PL。
+- `4` 单态外观：设计无主题分支（已验证全侧零 `prefers-color-scheme` / `data-theme`），不做双块、不迁主题切换——计划书 §4「跟随系统」由设计取代，属**有意分叉**；浅色日后需要则先在设计侧定稿再另立 PL（**2026-12-08 最终定案：不提供主题，见 PL032；“另立 PL”作废**）。
 - `5` 验证无人类闸门（PL016–PL020）：DEV 基座 + 对比探针（design 与 ui 同元件 geometry / 计算样式逐项断言，几何容差 ≤0.5px、样式值相等）+ 恒绿哨兵 + 截图存档（证据非闸门）；**唯 PL021 人类总目验**。
 - `6` `design/` 即刻冻结：映射期不再改动（改则须同步 `ui/`）。
 - 各 PL 主题：`PL016` 令牌层 + 骨架 + 窗口（含 `core/tauri.conf.json` 300×400 定点）；`PL017` 计时页换装；`PL018` 统计页换装（图谱 SVG 体系整体搬）；`PL019` 浮层与导航 + **core 收口**（`settings.rs` validate 阈值上限 1..=240 → 1..=99，TDD 先红后绿）；`PL020` 清场（旧样式 / 旧令牌删净 + 不迁核对逐行销项）；`PL021` 总目验（真窗口全交互走查，问题归 FIX016 轮收口）。
@@ -673,7 +673,7 @@
 6. 动画容器 `will-change: transform` 防末帧 pop；显式 duration 替代 transitionend。
 7. 新命令必须 `generate_handler` + 真机冒烟（mock 覆盖 ≠ 真机注册面）。
 
-**明确不做**：浅色主题 / 主题切换（设计单态，日后设计侧定稿另立 PL）；`devkit.css`、演示控制台、design demo JS 状态机迁入（`ui/` 用真命令）；`core` 功能变更（仅窗口配置 + validate 两处微触点）；mock 层生产化（`import.meta.env.DEV` 死分支，生产构建零痕迹）。
+**明确不做**：浅色主题 / 主题切换（设计单态；**2026-12-08 最终定案：不提供主题，见 PL032**）；`devkit.css`、演示控制台、design demo JS 状态机迁入（`ui/` 用真命令）；`core` 功能变更（仅窗口配置 + validate 两处微触点）；mock 层生产化（`import.meta.env.DEV` 死分支，生产构建零痕迹）。
 
 **遗留**：无。
 
@@ -1635,3 +1635,107 @@
 - **`days` 重建批量事务**：`rebuild_days_for_rev` 的逐日 `day_upsert` 可包单事务 / 批量写，降低历史多时的启动耗时；不阻塞。
 - **早上时间归一化**：不做；如需，另立 PL（按时间进度比较，不是本版基线能解决）。
 - **`snap` 级联索引**：合并后不跳过下一个 B（已写入 `.1` 用例与实现要求）。
+
+## 附录 PL032：玻璃单一形态（删除主题机制）（#10 / #11 / #12，v0.2.4；2026-12-08 立项）
+
+> 状态：✅ 已收口（2026-12-08；代码任务完成，本次不发版）。
+> 来源：#10 / #11 / #12 见 `y.problems.md`；v0.2.4 排期见 `m.milestone.md`。
+> 定案（2026-12-08，用户）：玻璃透明以当前**暗色**为唯一最终形态，不提供主题 / 三态 / 跟随系统；删除已有浅色与跟随机制，不新增主题设置。主题功能若发展另立项目，不在本产品内做。
+
+### 一、现状
+
+- `index.html` 写死 `<html lang="zh-CN" data-theme="dark">`，线上只有暗色一种形态。
+- `ui/src/styles/glass.css` 三块令牌并存：浅色 `:root` 默认块、`@media (prefers-color-scheme: dark)` 跟随块、`:root[data-theme="dark"]` 手动块；浅色块从未整体走查。
+- Rust 侧没有 `theme` 字段（#12 提到的 `apply_frame_style` 已不存在），设置板没有主题行，无持久化、无迁移。
+- `ui/src/styles/boards.css` 的 `.stepper-btn .st-frame` 描边写死 `rgba(255, 255, 255, 0.14)`（#10）；暗色下即唯一形态的正确值。
+- `core/src/glass_backdrop.rs` 只有描边 / 圆角 / 背板三个 DWM 属性，**没有 `DWMWA_USE_IMMERSIVE_DARK_MODE`**；`core/src/lib.rs` 的 `on_window_event` 也没有 `ThemeChanged` 处理 ⇒ 浅色系统下 DWM 亚克力背板会跟系统变浅。
+- DWM 亚克力**只覆盖设置板 / 统计板打开且窗口聚焦**的状态（`ui/App.vue` 的 `panelVisible || statsOpen`）；普通计时主界面没有 DWM 背板，只有透明窗 + CSS 分态纱。
+
+### 二、目标与非目标
+
+**目标**：
+
+1. 删除主题三态与浅色 / 跟随机制，`glass.css` 收敛为单一暗色令牌块。
+2. `index.html` 不再写 `data-theme`。
+3. 顺手把 `.st-frame` 描边改 `var(--panel-ring)`，单一来源、视觉零变化。
+4. **DWM 暗色固定开**：`DWMWA_USE_IMMERSIVE_DARK_MODE` 恒 `TRUE`，`ThemeChanged` 重声明，`set_backdrop(true)` 前后均重声明；`:root { color-scheme: dark }` 锁原生控件——**Windows 浅色系统下**整个 app 保持当前深色观感（亚克力仅设置板 / 统计板；主界面 CSS 暗色，无背板）。
+5. 文档统一“单一玻璃形态、无主题、DWM 暗色固定”口径。
+
+**非目标**：
+
+- 不加 `ReminderSettings.theme`、不做跟随 / 手动切换、不做持久化、不加设置行。
+- 不做浅色逐视图走查（浅色不实现）。
+- 不改事件流水 / 统计口径；不改纱浓度 / 背板档位（仍 `DWMSBT_TRANSIENTWINDOW`）/ 窗口框架；只加 DWM 暗色声明与 `color-scheme`。
+- **不做人工目测 / 观感验证**（用户 2026-12-08 定案：程序上固定声明即可）；代码验证 / 编译门禁照常。
+
+### 三、实施措施
+
+**1. 令牌收敛（`ui/src/styles/glass.css`）**
+
+- 删除 `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ... } }` 整块。
+- 删除 `:root[data-theme="dark"] { ... }` 整块。
+- `:root` 默认块改为暗色全套（**改前先 `git show HEAD:ui/src/styles/glass.css` 或拷一份到 `.temp/` 作逐项对照；整块照抄 `:root[data-theme="dark"]`，不逐项手抄**）：`--ink: #f5f5f7`、`--ink-2: color-mix(in srgb, #f5f5f7 55%, transparent)`、`--glass-bg: rgba(0, 0, 0, 0.3)`、`--glass-stroke: inset 0 0 0 1.5px rgba(255, 255, 255, 0.28)`、`--panel-bg: rgba(255, 255, 255, 0.14)`、`--panel-ring: rgba(255, 255, 255, 0.14)`、`--panel-stroke: inset 0 0 0 1px var(--panel-ring)`、`--panel-shadow: rgba(0, 0, 0, 0.566) 1.7px 1.7px 4px`、`--text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4)`、`--rim-light: inset 0 1.5px 0 rgba(255, 255, 255, 0.32)`、`--shadow-candy: 0 16px 40px rgba(0, 0, 0, 0.5)`、`--input-focus-glow: color-mix(in srgb, var(--accent) 35%, transparent)`。**`--panel-shadow` 被 `title-particles.ts` 正则解析，必须保持 `rgba(...) a px b px c px` 形状**，不要改成 `rgb(... / ...)`。
+- 保留不随主题变化的令牌：`--accent`、`--font-stack`、`--glass-bg-strong`、`--radius-board`、`--danger`、`--work`、`--rest`、`--card-pad-*`、`--gap-*`；`--focus-blur` 只有定义、无消费方，顺手删除。
+- 注释一并清理：**整段文件头重写**为“单一暗色玻璃形态（2026-12-08 定案：无主题功能；PL032）”，删除“双主题三态结构照 CT”说明与 `data-theme="dark"` / `data-theme 手动块` 等旧字样（注释里也不能留 `data-theme=`，否则 `.2` 的扫描会命中）；`:root` 的 `--glass-bg-strong` 注释去掉“深浅主题同值”。
+
+**2. 属性清理（`index.html`）**
+
+- `<html lang="zh-CN" data-theme="dark">` → `<html lang="zh-CN">`。
+- 生产源码扫描 `data-theme\s*=` / `@media (prefers-color-scheme`：0 处（排除 `ui/tests` / `ui/src/dev`；`dist/`、`design/`、`core/target/`、`.temp/` 不在扫描路径内）。
+
+**3. 步进器内环（`ui/src/styles/boards.css`）**
+
+- `.stepper-btn .st-frame` 的 `stroke: rgba(255, 255, 255, 0.14)` → `stroke: var(--panel-ring)`；注释改“与录键按钮同一来源；单一暗色形态”，fill 注释“框面随主题”改“框面用 `--panel-bg`（单一暗色）”。
+- 残留注释：`boards.css:20` 的“深浅同值”改“单一暗色”；`SettingsPanel.vue:640` 的“暗主题 0.14”改“暗色 0.14”、`:708` 的“暗主题那层”改“暗色玻璃那层”；`title-particles.ts:7` 的“按主题取值”改“按令牌取值”；`timer.css:157` 的“与主题无关的固定灰”改“固定灰”、`topbar.css:46` 的“固定值不随主题”改“固定值”；`controls.css` / `timer.css` 的“主题色”指 accent 蓝，不要误删。
+- 视觉断言：`--panel-ring` 暗色值 = `rgba(255, 255, 255, 0.14)`，改前改后像素一致。
+
+**4. 原生暗色锁定（`core/src/glass_backdrop.rs` / `core/src/lib.rs` / `ui/src/styles/glass.css`）**
+
+- `glass_backdrop.rs` 新增 `DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20`（旧 Win10 回退 19）与 `pub fn apply_dark_mode(window: &tauri::WebviewWindow)`：取 `window.hwnd()`；**`hwnd()` 失败 → `warn_diag` + `return`**；按现有 `hide_active_border` 的 `hwnd.0 as isize` 写法，`let dark: u32 = 1;` 先 `DwmSetWindowAttribute(hwnd, 20, &dark, 4)`，失败再试 19；仍失败 `warn_diag` 维持前态（不阻断）。
+- `lib.rs` setup 主窗 build 后调用 `apply_dark_mode`；`on_window_event` 增 `WindowEvent::ThemeChanged(_)` 分支：从 `window.app_handle().get_webview_window("main")` 取主窗后调用 `glass_backdrop::apply_dark_mode(&main)`（避免 `&Window` / `&WebviewWindow` 类型不一致），系统主题变化时重声明。
+- `set_backdrop(window, true)` **先 `apply_dark_mode(window)`，再设 `DWMWA_SYSTEMBACKDROP_TYPE = DWMSBT_TRANSIENTWINDOW`，然后再次 `apply_dark_mode(window)`**；前后各一次，保证本次开板即使 DWM 在材质切换时复位也能立即回到暗色。该路径只由设置板 / 统计板开合触发；主界面无背板。
+- `ui/src/styles/glass.css` 的 `:root` 增 `color-scheme: dark;`；`ui/style.css` 的 `html, body` 明确 `background: transparent`，防止 UA Canvas 深色底盖掉透明窗。
+- 失败只落日志，不阻断；`AGENTS.md` 错误策略补「DWM 深色声明失败仅日志不阻断」。
+- 本项按用户定案**不做人工目测 / 观感验证**；程序上固定声明 + 每次开板前后重声明。代码验证（fmt/clippy/test/doc 等）照常。
+- `ThemeChanged` 只重声明暗色；`DWMSBT_TRANSIENTWINDOW` 档位仍由前端板开合事件管理。若 DWM 在主题切换时把档位复位，本项不负责重挂（只保证颜色不变浅）；要背板始终在，另立任务。
+
+**5. 文档口径**
+
+- `AGENTS.md`：玻璃效果表行 / 架构要点 / “深浅色主题”条目改单一形态；明确“不提供主题 / 三态，新增颜色走令牌”，并写明“DWM 暗色固定开（`DWMWA_USE_IMMERSIVE_DARK_MODE` + `ThemeChanged` 重声明）、`:root { color-scheme: dark }`，Windows 浅色系统下保持深色”。
+- `CapsulePulse_plan.md`：§4 显示定案改单一暗色 + DWM 原生暗色锁定；Phase 完成项去掉“深浅色跟随系统”（语言行的“跟随系统”保留）。
+- `y.problems.md`：#10 消解、#11 / #12 定案不实现，各加 `**定案（2026-12-08）**`；三条的“未来方案”改“原未来方案（已废止）”。
+- `m.milestone.md`：v0.2.4 改“玻璃单一形态（删除主题机制）”，#10 单列“消解”、#11 / #12 进「定案不实现」；主要落点补 DWM 暗色锁定，验收注明不做人工观感验证。
+- `z.plan.md`：本条附录 + “当前在办”指向 PL032；#10 移入“随主题删除而消解”、#11 / #12 移入“定案不实现”；PL016 附录的“浅色另立 PL”标注为历史。
+- `x.progress.md`：PL032 任务组（含 DWM 暗色锁定）。
+- 文档验证：只查旧串 `深浅色跟随系统` / `双主题三态` / `主题三态持久化` / `prefers-color-scheme 跟随`；`CapsulePulse_plan.md:134` 的语言“跟随系统”合法，不要泛搜 `跟随系统`。
+
+**6. 编译与构建门禁（不做人工观感验证）**
+
+- 静态扫描（实现清理，不作为观感验收）：用 grep 工具 / `rg -n --glob '!ui/tests/**' --glob '!ui/src/dev/**' "data-theme\s*=|@media\s*\(prefers-color-scheme" index.html ui`：生产源码 0 命中；`rg -n -- "--focus-blur" ui/src/styles/glass.css` 0 命中；**不要动 `prefers-reduced-motion`**（`ui` 源码 8 处，属动效守卫）。
+- 前端：先 `npx prettier --write` 全部改动文件，再 `npx prettier --check`、`npx vue-tsc --noEmit`、`npm test`、`npm run build` 全绿。
+- Rust：从项目根跑 `cargo fmt --check --manifest-path core/Cargo.toml`、`cargo clippy --manifest-path core/Cargo.toml --all-targets -- -D warnings`、`cargo check --manifest-path core/Cargo.toml`、`cargo test --manifest-path core/Cargo.toml`、`cargo doc --manifest-path core/Cargo.toml --no-deps`。
+- **不做人工目测 / 观感验证**（用户 2026-12-08 定案：程序上固定声明即可）；不切系统主题、不做浅色 live、不要求截图；**代码验证照常**（静态扫描、fmt / clippy / test / doc、prettier / vue-tsc / npm test / npm run build）。
+- 可选：`ui/tests/theme-scan.spec.ts` 静态防回潮（只读 `index.html` + `glass.css`，代码检查，不列入观感验收）；不列入必过项。
+
+### 四、任务拆分（执行条目见 `x.progress.md` PL032）
+
+1. **PL032.1** `glass.css` 令牌收敛（整块照搬暗色值 + 注释清理 + 删死令牌 `--focus-blur`）
+2. **PL032.2** `index.html` 去 `data-theme` + 源码残留扫描（`rg` / grep 工具，排除 `ui/tests` / `ui/src/dev` 与构建产物）
+3. **PL032.3** `boards.css` 步进器内环 + 残留“主题”注释清理（含 `SettingsPanel` / `title-particles` / `timer` / `topbar`）
+4. **PL032.4** DWM 暗色固定开 + `ThemeChanged` 重声明 + `color-scheme: dark`（`glass_backdrop.rs` / `lib.rs` / `glass.css` / `style.css`）
+5. **PL032.5** 文档口径同步（AGENTS / 计划书 / y.problems / m.milestone / z.plan）
+6. **PL032.6** 编译与构建门禁（不做人工观感验证）
+7. **PL032.7** v0.2.4 发布（本次不发版）
+
+### 五、风险与取舍
+
+- **只删属性不收敛 = 回归**：`:root` 默认块是浅色，浅色系统用户会直接掉进未走查的浅色主题；必须“收敛为单一暗色”，不能“解除锁定”。
+- **令牌遗漏**：用 grep 工具 / `rg -o "var\(--[a-z-]*\)"` 与 `rg -o -- "--[a-z-]*:"` 对比；**JS 读的 `--accent` / `--panel-shadow` / `--input-focus-glow` 必须保留原值与原格式**（`--panel-shadow` 被 `title-particles.ts` 正则解析）。
+- **亚克力面范围**：DWM 只覆盖设置板 / 统计板打开且窗口聚焦的状态；主界面无 DWM 背板，纯 CSS 暗色。不要把它理解成主界面也有亚克力。
+- **属性前提**：`DWMWA_USE_IMMERSIVE_DARK_MODE` 对 `DWMSBT_TRANSIENTWINDOW` 的 tint 生效，是“浅色系统下背板不变浅”的前提；若目标系统不覆盖，背板仍可能浅，需另找 DWM 方案。
+- **DWM 重声明时机**：`ThemeChanged` 与每次 `set_backdrop(true)` 前后都要重声明；顺序先 `DWMWA_USE_IMMERSIVE_DARK_MODE`、再 `DWMWA_SYSTEMBACKDROP_TYPE`、再暗色一次，否则 Windows 浅色系统或运行中切主题后背板可能变浅。
+- **`color-scheme` 透明窗**：`:root { color-scheme: dark }` 可能让 UA Canvas 变深；`html, body` 必须保持 `background: transparent`，避免透明窗变成不透明深底。
+- **不做人工观感验证**：用户 2026-12-08 定案，只以代码固定声明为保证；不切系统主题、不做浅色 live、不要求截图；代码检查（静态扫描 / fmt / clippy / test / doc / prettier / vue-tsc / npm test / build）照常。
+- **视觉一致性**：深色系统逐屏观感不变；Windows 浅色系统下 DWM 背板由浅转深是本次目标（不是回归）；`.st-frame` 改 `var(--panel-ring)` 值相同，零变化。
+- **文档回潮**：`AGENTS.md` / 计划书 / y.problems 中**主题行**的“跟随系统 / 浅色”字样必须一次改净；`z.plan` PL016 附录的“浅色日后另立 PL”与 `y.problems` #11 / #12 的“原未来方案”已标为历史 / 已废止，避免后续按旧口径复活。
+- **改动面**：两块 CSS 删除 + 14 个令牌合并 + 一个属性 + 一行 `stroke` + 注释；DWM 两处 Rust（`glass_backdrop.rs` / `lib.rs`）+ `color-scheme`；零新依赖，Rust 源码有改动。

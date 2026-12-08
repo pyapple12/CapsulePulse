@@ -4,7 +4,7 @@
 //! 顶边滑出回位修复移植自 CapsuleTODO（2026-10-11，PATCH001.1）：标题贴窗顶时鼠标可
 //! 直接从顶边滑出，`mousemove` 停发 → 需补视口 `mouseleave` 作唯一离窗信号。
 //! 消费 `--panel-shadow` 与 `--input-focus-glow` 两令牌（FIX006.20 复核：二者在 `glass.css` **有定义**
-//! ⇒ 按主题取值；仅当缺失才走 fallback 常量）。
+//! ⇒ 按令牌取值；仅当缺失才走 fallback 常量）。
 //! ⚠️ 本文件用 **`getPropertyValue("--…")`** 读令牌（JS 通道，**不是** CSS `var()`）——
 //! 排查"死令牌"时必须一并查这个通道（FIX006.15d 曾因只 grep `var(--…)` 而误删 `--input-focus-glow`）。
 //! 样式依托 topbar.css 的 .title--particles（原文字透明让位）与 .title-canvas（外扩余量）。

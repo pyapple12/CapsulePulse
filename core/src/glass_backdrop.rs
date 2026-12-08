@@ -15,6 +15,8 @@
 //! **失焦必须主动摘**：DWM 材质是焦点绑定的，不摘会退回不透明灰板（PL010 实证登记，
 //! WebView2 无等价 API 可拦）。
 //! 失败落日志维持前态——纯装饰层不阻断主流程（容错白名单 PL029 同款纪律，下次切换自愈）。
+//! **DWM 暗色声明固定开**（PL032，2026-12-08）：窗口创建 / 板开合 / 系统主题变化时重写
+//! `DWMWA_USE_IMMERSIVE_DARK_MODE`，Windows 浅色系统下亚克力背板不随系统变浅；失败仅日志。
 
 /// `DWMWA_BORDER_COLOR`：窗口边框色属性（Win11 激活描边）。
 #[cfg(target_os = "windows")]
@@ -35,6 +37,14 @@ const DWMWCP_ROUND: u32 = 2;
 /// `DWMWA_SYSTEMBACKDROP_TYPE`：系统背板档位属性（Win11 22H2+；PL029）。
 #[cfg(target_os = "windows")]
 const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
+
+/// `DWMWA_USE_IMMERSIVE_DARK_MODE`：DWM 深色声明（Win10 20H1+ / Win11；PL032）。
+#[cfg(target_os = "windows")]
+const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
+
+/// 旧 Win10 的 DWM 深色声明属性号（PL032 回退）。
+#[cfg(target_os = "windows")]
+const DWMWA_USE_IMMERSIVE_DARK_MODE_OLD: u32 = 19;
 
 /// `DWMSBT_NONE`：无背板（窗口纯 alpha 透明基线）。
 #[cfg(target_os = "windows")]
@@ -95,9 +105,37 @@ pub fn apply_round_corners(window: &tauri::WebviewWindow) {
     let _ = window;
 }
 
+/// 固定声明 DWM 深色模式（PL032）：setup / ThemeChanged 用；`hwnd` 失败仅日志。
+pub fn apply_dark_mode(window: &tauri::WebviewWindow) {
+    #[cfg(target_os = "windows")]
+    {
+        let Ok(hwnd) = window.hwnd() else {
+            crate::warn_diag("窗口句柄获取失败（DWM 深色声明跳过）");
+            return;
+        };
+        apply_dark_mode_hwnd(hwnd.0 as isize);
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = window;
+}
+
+/// 对已取到的 HWND 声明 DWM 深色（PL032）：20 失败回退 19；仍失败只日志、维持前态。
+#[cfg(target_os = "windows")]
+fn apply_dark_mode_hwnd(hwnd: isize) {
+    let dark: u32 = 1;
+    let mut hr = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, 4) };
+    if hr != 0 {
+        hr = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_OLD, &dark, 4) };
+    }
+    if hr != 0 {
+        crate::warn_diag(&format!("DWM 深色声明失败 hr={hr:#x}（维持前态）"));
+    }
+}
+
 /// 系统背板开关（PL029）：`on = true` 挂系统亚克力（`DWMSBT_TRANSIENTWINDOW`）、
 /// `false` 摘回纯透明（`DWMSBT_NONE`）。由前端在"板开合 + 窗口聚焦"变化时驱动。
 /// **失焦必须传 `false`**（DWM 材质焦点绑定，不摘会退回不透明灰板）。
+/// `on = true` 时前后各声明一次 DWM 深色（PL032），防止材质切换把深色属性复位。
 /// 非 Windows 为空实现（无系统背板，静默 no-op）。失败落日志维持前态、下次切换自愈。
 pub fn set_backdrop(window: &tauri::WebviewWindow, on: bool) {
     #[cfg(target_os = "windows")]
@@ -107,6 +145,9 @@ pub fn set_backdrop(window: &tauri::WebviewWindow, on: bool) {
             crate::warn_diag("窗口句柄获取失败（系统背板未切换）");
             return;
         };
+        if on {
+            apply_dark_mode_hwnd(hwnd.0 as isize);
+        }
         let backdrop = if on {
             DWMSBT_TRANSIENTWINDOW
         } else {
@@ -118,6 +159,9 @@ pub fn set_backdrop(window: &tauri::WebviewWindow, on: bool) {
         if hr != 0 {
             // FIX008.15：原为 eprintln + warn_diag 双调（同一句打两遍 console）⇒ 收敛为一次
             crate::warn_diag(&format!("系统背板切换失败 hr={hr:#x}（维持前态）"));
+        }
+        if on {
+            apply_dark_mode_hwnd(hwnd.0 as isize);
         }
     }
     #[cfg(not(target_os = "windows"))]

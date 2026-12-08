@@ -1035,6 +1035,13 @@ pub fn run() {
                     warn_diag(&format!("window-focus 事件发送失败：{err}"));
                 }
             }
+            // PL032：系统主题变化时重声明 DWM 深色（Windows）；取主窗而非事件窗，
+            // 避免 &Window / &WebviewWindow 类型不一致。失败仅日志。
+            if let WindowEvent::ThemeChanged(_) = event {
+                if let Some(main) = window.app_handle().get_webview_window("main") {
+                    glass_backdrop::apply_dark_mode(&main);
+                }
+            }
         })
         .setup(|app| {
             // FIX006.7：setup 内失败分支的"只记一次"闩（与热路径同一写法）
@@ -1066,7 +1073,7 @@ pub fn run() {
             // PL030.12：主窗改在 setup 创建（`tauri.conf.json` 的 `app.windows` 已清空）——
             // 为 `initialization_script` 注入 locale；窗口参数逐项复刻原配置。
             // 失败严格退出（错误策略主线），不静默无窗。
-            tauri::WebviewWindowBuilder::new(
+            let main_window = tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
@@ -1082,6 +1089,8 @@ pub fn run() {
             .focused(true)
             .initialization_script(&init_script)
             .build()?;
+            // PL032：DWM 暗色声明固定开（Windows）；失败仅日志，不阻断启动。
+            glass_backdrop::apply_dark_mode(&main_window);
             // 单实例唤起守候（FIX006.10）：第二实例发的 `Global\…-show` 脉冲 ⇒ 把主窗唤到前台
             // （等价旧插件的二次启动回调）。此处**包一层 `run_on_main_thread`**：当年实测直调三连
             // 失败（"failed to send message to the webview"）。

@@ -83,7 +83,7 @@ CREATE TABLE days (
 ### 2.4 玻璃效果（PL021.4 CT 化定案：恒纯 alpha 透明窗 + 前端分态纱）
 
 - 窗体：`tauri.conf` `transparent: true`，**恒纯 alpha 透明常驻**——不挂任何 OS 材质 API
-- 分态纱：前端 `::before` 纱层——**失焦 30% 纱 / 聚焦 0%**（桌面直透），双主题三态令牌锁暗；CT 配方（`blur(40px) saturate(1.6)` + 白纱 + 描边/投影）
+- 分态纱：前端 `::before` 纱层——**失焦 30% 纱 / 聚焦 0%**（桌面直透），单一暗色令牌（2026-12-08 定案：无主题功能）；Windows DWM 暗色固定开（PL032）；CT 配方（`blur(40px) saturate(1.6)` + 白纱 + 描边/投影）
 - 三端同构：纯 CSS 实现，**无 OS 材质依赖**——原 macOS `apply_vibrancy` / Windows `apply_acrylic` / Linux `apply_blur` 三分支与 `window-vibrancy` 依赖随换血退役，亦**不再有 `#[cfg(target_os)]` 编译分支**
 - Rust 侧仅两件：转发 `window-focus` 焦点态给前端；setup 一次性隐藏 Win11 激活描边（`DWMWA_BORDER_COLOR`）+ 补系统圆角（`glass_backdrop.rs`，DWM 属性级 FFI，零新依赖）
 - 浮板毛玻璃：板上 0.25 黑纱 + `backdrop-filter: blur(40px)`（窗内采样有效）+ 被盖内容自雾化
@@ -130,7 +130,7 @@ CREATE TABLE days (
 ```
 
 - 无边框 + `transparent: true`：恒纯 alpha 透明窗 + 前端分态纱；**系统背板仅"板开且窗口聚焦"时按需挂摘**（PL029），平时纯透明
-- 深色/浅色跟随系统（✅ 已实现，prefers-color-scheme）
+- 单一暗色玻璃形态（2026-12-08 定案：不提供主题 / 三态；原 `prefers-color-scheme` 跟随退役；PL032 落地：CSS + DWM 原生暗色锁定（`DWMWA_USE_IMMERSIVE_DARK_MODE` + `ThemeChanged` 重声明 + `color-scheme: dark`），Windows 浅色系统下保持当前深色观感（亚克力仅设置板 / 统计板；主界面 CSS 暗色））
 - 多语言：中文 / English 界面与系统文案（跟随系统 / 设置手动，PL030）
 - 窗口 360×480 固定尺寸，全窗可拖动摆放（data-tauri-drag-region）
 - 显示定案（2026-09-08）：HH:MM:SS → **HH:MM:SS.d 十分秒位**
@@ -201,7 +201,7 @@ capsule-pulse/
 ### Phase 4 — 体验打磨（已完成）
 
 - [x] Windows：Acrylic 验证（打包移交 Phase 6）
-- [x] 快捷键（全局计时切换/窗口显隐）、深色浅色跟随系统（PL004/PL001）
+- [x] 快捷键（全局计时切换/窗口显隐）；主题三态经 PL032 定案不实现（玻璃单一暗色形态 + Windows DWM 暗色固定开）
 - [x] 数据迁移/备份（单文件 db 拷贝即备份；落址翻案后的手动迁移已实测）
 
 ### Phase 5 — 工作日/打卡模型与统计视图（✅ 2026-09-10 PL005 落地收口）
